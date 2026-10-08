@@ -1,0 +1,4 @@
+interface:
+  display_name: "Daily Work Reconciliation"
+  short_description: "Audit today across T3, git, and work systems"
+  default_prompt: "Use $daily-work-reconciliation to report what happened today across T3, git, GitHub, Linear, and Merlin."

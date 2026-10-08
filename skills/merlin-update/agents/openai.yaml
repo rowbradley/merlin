@@ -1,0 +1,4 @@
+interface:
+  display_name: "Update Merlin"
+  short_description: "Check and update the installed Merlin plugin"
+  default_prompt: "Use $merlin-update to check for and safely install the latest Merlin version."

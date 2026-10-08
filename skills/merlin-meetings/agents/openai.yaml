@@ -1,0 +1,4 @@
+interface:
+  display_name: "Merlin Meetings"
+  short_description: "Reconcile meeting outcomes with current work"
+  default_prompt: "Use $merlin-meetings to reconcile my recent meetings with current Linear work."

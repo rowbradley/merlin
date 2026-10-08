@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "merlin": {
+      "title": "Merlin",
+      "description": "Read and update Merlin's local priority, supervised capture, import, and native reconciliation state.",
+      "cwd": ".",
+      "command": "python3",
+      "args": [
+        "-B",
+        "-m",
+        "merlin_server.server"
+      ]
+    }
+  }
+}

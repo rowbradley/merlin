@@ -1,0 +1,4 @@
+interface:
+  display_name: "Merlin"
+  short_description: "Prioritize work, draft updates, supervise changes"
+  default_prompt: "Use $merlin to orient from connected work context, draft a concise update, or prepare a supervised shared change."

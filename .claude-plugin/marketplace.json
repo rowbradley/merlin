@@ -1,0 +1,16 @@
+{
+  "name": "merlin",
+  "owner": {
+    "name": "Rowan Bradley"
+  },
+  "metadata": {
+    "description": "Merlin plugin releases for Claude Code."
+  },
+  "plugins": [
+    {
+      "name": "merlin",
+      "source": "./plugins/claude",
+      "strict": true
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Linear Work Protocol"
+  short_description: "Keep Linear work cold-ready and safely checked out"
+  default_prompt: "Use $linear-work-protocol to make source-derived Linear issues cold-start ready, preserve the right label, and manage checkout state safely."

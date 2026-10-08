@@ -1,0 +1,12 @@
+{
+  "name": "merlin",
+  "version": "0.21.0",
+  "description": "A local operating layer for priorities, concise project updates, and supervised, verified Linear and GitHub workflows.",
+  "author": {
+    "name": "Rowan Bradley"
+  },
+  "homepage": "https://github.com/rowbradley/merlin",
+  "repository": "https://github.com/rowbradley/merlin",
+  "license": "MIT",
+  "mcpServers": "./.mcp.json"
+}

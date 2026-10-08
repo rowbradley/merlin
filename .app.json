@@ -1,0 +1,11 @@
+{
+  "apps": {
+    "google-calendar": {"id": "connector_947e0d954944416db111db556030eea6"},
+    "gmail": {"id": "connector_2128aebfecb84f64a069897515042a44"},
+    "google-drive": {"id": "connector_5f3c8c41a1e54ad7a76272c89e2554fa"},
+    "slack": {"id": "asdk_app_69a1d78e929881919bba0dbda1f6436d"},
+    "zoom": {"id": "asdk_app_69373a13116c819189d046aea1278836"},
+    "linear": {"id": "asdk_app_69a089a326dc8191b32a3f2553f5be2c"},
+    "github": {"id": "connector_76869538009648d5b282a4bb21c3d157"}
+  }
+}

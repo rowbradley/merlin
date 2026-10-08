@@ -1,0 +1,4 @@
+interface:
+  display_name: "Linear Agent Pickup"
+  short_description: "Make Linear issues reliable for agent pickup"
+  default_prompt: "Use $linear-agent-pickup to prepare this Linear issue for agent pickup without bloating it."

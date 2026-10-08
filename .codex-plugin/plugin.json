@@ -1,0 +1,30 @@
+{
+  "name": "merlin",
+  "version": "0.21.0",
+  "description": "A local operating layer for priorities, concise project updates, and supervised, verified Linear and GitHub workflows.",
+  "author": {
+    "name": "Rowan Bradley"
+  },
+  "license": "MIT",
+  "skills": "./skills/",
+  "apps": "./.app.json",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Merlin",
+    "shortDescription": "Prioritize work, draft updates, and supervise shared action.",
+    "longDescription": "Merlin coordinates connected work context, a local priority brief, concise weekly or project updates, and supervised shared changes. It can capture one request, prepare existing Linear work for reliable agent pickup, apply a bounded Jira/document-to-Linear workspace plan, or reconcile existing Linear and GitHub work through an approved ordered manifest with per-operation read-back.",
+    "developerName": "Rowan Bradley",
+    "category": "Productivity",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "composerIcon": "./assets/merlin-icon.png",
+    "logo": "./assets/merlin-logo.png",
+    "defaultPrompt": [
+      "Open or refresh my latest Merlin brief.",
+      "Draft this week's concise update from my Merlin brief and current project evidence.",
+      "Turn this task\u2014or current project evidence\u2014into a supervised Linear or GitHub change."
+    ]
+  }
+}
