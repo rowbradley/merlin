@@ -16,6 +16,7 @@ from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp.types import CallToolResult, Tool, ToolAnnotations
 
 from merlin_server import server as server_module
+from merlin_server.schema import COVERAGE_FIELDS
 from merlin_server.store import MerlinStore
 
 
@@ -398,6 +399,15 @@ def test_initialize_advertises_only_the_tools_capability() -> None:
     result = server_module._dispatch("initialize", {})
 
     assert result["capabilities"] == {"tools": {"listChanged": False}}
+
+
+def test_refresh_instructions_name_every_accepted_coverage_field() -> None:
+    description = next(tool for tool in server_module.TOOLS if tool["name"] == "commit_refresh")["description"]
+    skill = (Path(__file__).parents[1] / "skills" / "merlin" / "SKILL.md").read_text()
+
+    for field in COVERAGE_FIELDS:
+        assert f"`{field}`" in description
+        assert f"`{field}`" in skill
 
 
 @pytest.mark.anyio
