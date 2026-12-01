@@ -620,7 +620,8 @@ _SETTLE_OPERATING_RECORD_SCHEMA = {
                         {"operation_id": _string_schema(_MAX_KEY), "read_back": _NATIVE_READ_BACK_SCHEMA}
                     ),
                     "description": (
-                        "Required for an unknown native reconciliation: one fresh read-back per unresolved operation. "
+                        "Required for an approved or unknown native reconciliation: one fresh read-back per operation "
+                        "that is not applied. "
                         "Abandoned requires the approved before-state; superseded requires at least one newer third state."
                     ),
                 },
@@ -2157,14 +2158,20 @@ class OperatingStore:
                 raise OperatingError(not_found[0], f"superseded_by {not_found[1]}", current_revision=revision)
             prior_status = record["status"]
             evidence: list[dict] = []
+            native_in_flight = record_kind == "native_reconciliation" and prior_status in {"approved", "unknown"}
+            if native_in_flight and prior_status == "approved" and any(
+                result["outcome"] != "pending" for result in record["application"]["operations"]
+            ):
+                raise OperatingError(
+                    "invalid_transition",
+                    "an approved native reconciliation with a recorded receipt cannot be settled; record or resolve its operations",
+                    current_revision=revision,
+                )
             if resolution == "superseded":
-                if prior_status != "unknown" or record_kind not in {
-                    "native_reconciliation",
-                    "prepared_change",
-                }:
+                if not native_in_flight and (record_kind, prior_status) != ("prepared_change", "unknown"):
                     raise OperatingError(
                         "invalid_transition",
-                        "only an unknown prepared change or native reconciliation can be superseded",
+                        "only an unknown prepared change, or an approved or unknown native reconciliation, can be superseded",
                         current_revision=revision,
                     )
                 if record_kind == "native_reconciliation":
@@ -2206,14 +2213,7 @@ class OperatingStore:
                     )
                 elif prior_status == "prepared":
                     pass
-                elif record_kind == "native_reconciliation" and prior_status == "approved":
-                    if any(result["outcome"] != "pending" for result in record["application"]["operations"]):
-                        raise OperatingError(
-                            "invalid_transition",
-                            "an approved native reconciliation with a recorded receipt cannot be abandoned; record or resolve its operations",
-                            current_revision=revision,
-                        )
-                elif record_kind == "native_reconciliation" and prior_status == "unknown":
+                elif native_in_flight:
                     evidence = self._prove_native_write_did_not_land(
                         record, clean_observations, revision
                     )
@@ -2283,16 +2283,34 @@ class OperatingStore:
             })
         return clean
 
+    @staticmethod
+    def _assert_native_proof_is_fresh(
+        record: dict, operation_id: str, read_back: dict, revision: int
+    ) -> None:
+        """A settlement proof must be newer than every read the record retains."""
+        application = record["application"]
+        # A write can only follow the whole approval and the recorded results of the operations before
+        # it. Comparing against all retained evidence covers every dependency chain without walking it.
+        retained = [
+            *application["source_versions"],
+            *application["target_observations"],
+            *(read for result in application["operations"] for read in result["read_backs"]),
+        ]
+        latest = max(datetime.fromisoformat(evidence["observed_at"]) for evidence in retained)
+        if datetime.fromisoformat(read_back["observed_at"]) <= latest:
+            raise OperatingError(
+                "stale_read_back",
+                f"the read-back for {operation_id} must be newer than every read this record retains",
+                current_revision=revision,
+            )
+
     @classmethod
     def _prove_native_write_did_not_land(cls, record: dict, observations: list[dict], revision: int) -> list[dict]:
         operations = {operation["id"]: operation for operation in record["operations"]}
         results = {result["operation_id"]: result for result in record["application"]["operations"]}
-        approval = {
-            observation["operation_id"]: observation
-            for observation in record["application"]["target_observations"]
-        }
         supplied = {observation["operation_id"]: observation["read_back"] for observation in observations}
-        unresolved = [operation_id for operation_id, result in results.items() if result["outcome"] in {"unknown", "skipped"}]
+        # A pending operation may have been sent before a crash, so it needs proof too.
+        unresolved = [operation_id for operation_id, result in results.items() if result["outcome"] != "applied"]
         if not unresolved:
             raise OperatingError(
                 "observation_required",
@@ -2303,23 +2321,14 @@ class OperatingStore:
         if missing:
             raise OperatingError(
                 "observation_required",
-                "an unknown native reconciliation needs a fresh read-back for every unresolved operation: " + ", ".join(missing),
+                f"an {record['status']} native reconciliation needs a fresh read-back for every operation that is not applied: " + ", ".join(missing),
                 current_revision=revision,
             )
         evidence = []
         for operation_id in unresolved:
             operation = operations[operation_id]
             read_back = supplied[operation_id]
-            retained = results[operation_id]["read_backs"]
-            lower_bound = datetime.fromisoformat(
-                retained[-1]["observed_at"] if retained else approval[operation_id]["observed_at"]
-            )
-            if datetime.fromisoformat(read_back["observed_at"]) <= lower_bound:
-                raise OperatingError(
-                    "stale_read_back",
-                    f"the read-back for {operation_id} must be newer than its retained evidence",
-                    current_revision=revision,
-                )
+            cls._assert_native_proof_is_fresh(record, operation_id, read_back, revision)
             if read_back["error"] is not None:
                 raise OperatingError(
                     "observation_inconclusive",
@@ -2365,10 +2374,6 @@ class OperatingStore:
             result["operation_id"]: result
             for result in record["application"]["operations"]
         }
-        approval = {
-            observation["operation_id"]: observation
-            for observation in record["application"]["target_observations"]
-        }
         supplied = {
             observation["operation_id"]: observation["read_back"]
             for observation in observations
@@ -2403,18 +2408,7 @@ class OperatingStore:
         for operation_id in unresolved:
             operation = operations[operation_id]
             read_back = supplied[operation_id]
-            retained = results[operation_id]["read_backs"]
-            lower_bound = datetime.fromisoformat(
-                retained[-1]["observed_at"]
-                if retained
-                else approval[operation_id]["observed_at"]
-            )
-            if datetime.fromisoformat(read_back["observed_at"]) <= lower_bound:
-                raise OperatingError(
-                    "stale_read_back",
-                    f"the read-back for {operation_id} must be newer than its retained evidence",
-                    current_revision=revision,
-                )
+            cls._assert_native_proof_is_fresh(record, operation_id, read_back, revision)
             if read_back["error"] is not None:
                 raise OperatingError(
                     "observation_inconclusive",

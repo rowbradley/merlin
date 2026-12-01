@@ -52,6 +52,15 @@ dated version section and use them as the source for the GitHub release note.
   that holds the write lock. A call that still times out waiting for the lock
   returns a `database_busy` error marked `retryable` instead of an internal or
   unreadable-database error.
+- The full brief no longer stops with `full_brief_too_large` above 24 records or
+  25,000 characters. It keeps full context for the first records in presented
+  order, with approved and unknown records first and current items before
+  backlog, and lists the rest by kind, id, title and status. Every current item
+  is listed before full context is given out, so backlog records are the first
+  to be left out and counted when the response runs out of room. `full_brief_complete`
+  is `false` whenever any record lacks full context, and
+  `full_brief_shortened_count` counts the shortened and left-out records. The
+  skill names the `brief` and `backlog` reads that return the rest.
 - The updater now refuses a version other than the one you approved before it
   runs a Claude Code plugin update or a Codex local reinstall, instead of
   installing first and failing the version check afterward. A Codex marketplace
@@ -66,6 +75,14 @@ dated version section and use them as the source for the GitHub release note.
   root, which is two directories above the `skills/merlin` directory, and
   passing `-P` so a `merlin_server` directory in the working directory is not
   used instead.
+- Abandoning an approved native reconciliation now requires a fresh
+  before-state read for every operation. Abandoning an unknown one now requires
+  a read for its pending operations too. A pending operation may already have
+  been sent before an interruption, so abandoning it without a read and
+  preparing it again could have repeated the change. Each read must be newer
+  than every read the record already holds.
+  An approved reconciliation whose target has since moved to a third state can
+  be settled as superseded with the same reads.
 - Snapshots at database schema 1, including the automatic snapshot taken before
   the upgrade to schema 2, can now be restored. Merlin migrates and validates a
   private temporary copy before it replaces live state, so a failed migration
