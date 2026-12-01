@@ -142,13 +142,13 @@ Release notes use [`docs/release-note-template.md`](docs/release-note-template.m
 Slack or other announcements should be short notifications linking back to the
 relevant GitHub issues and shipped release.
 
-During onboarding, each local Merlin instance asks whether Linear is the user's primary work system. When enabled, Refresh reads Linear first and uses active initiatives, projects, issue priority, status, and milestones as the work hierarchy; Calendar, Gmail, and Slack add commitments, deadlines, decisions, and changed facts. Linear and those communication sources must all succeed before Merlin replaces the cached brief. Users who choose no primary work system keep the Calendar, Gmail, and Slack refresh and are not asked again. The preference can be changed later and remains private to the local instance. Google Drive, vault files, Granola, and Zoom provide deeper context only for the item under discussion. Merlin uses connected native tools for source access and external actions.
+During onboarding, each local Merlin instance asks whether Linear is the user's primary work system. When enabled, Refresh reads Linear first and uses active initiatives, projects, issue priority, status, and milestones as the work hierarchy; the configured sources add commitments, deadlines, decisions, and changed facts. Merlin also asks which of Calendar, Gmail, and Slack the user has. Those are the configured sources, and all three are the default. Refresh needs at least one source, and Linear alone is enough when enabled. The configured sources, plus Linear when enabled, must all succeed before Merlin replaces the cached brief. Merlin does not read other refresh sources or report them as failed. Users who choose no primary work system refresh from the configured sources alone and are not asked again. Both preferences can be changed later and remain private to the local instance. Google Drive, vault files, Granola, and Zoom provide deeper context only for the item under discussion. Merlin uses connected native tools for source access and external actions.
 
-Key documents are the user's small set of reference documents (product spec, roadmap, team norms, project briefs) that Merlin should always know exist. Merlin offers to set them up once when the list is empty, keeps at most 10, stores only the title, locator, one-line purpose, optional Linear project, and timestamps, and reads document bodies live through native connectors when a document's purpose matches the item or request. In a fresh installation, once Calendar, Gmail, and Slack are authorized, say “Set up my Merlin key documents.” and add the two to five documents your work depends on. During Refresh, Merlin re-reads each key document's title (never its body) and records the result; a document Merlin can no longer read becomes a Needs you item with a Fix action until access is restored, the locator is changed, or the document is removed. Working records and brief candidates cite the key documents that informed them as `key_document` source references. Existing installations upgrade in place: after updating, the first `read_merlin` shows an empty list and Merlin makes the same one-time offer.
+Key documents are the user's small set of reference documents (product spec, roadmap, team norms, project briefs) that Merlin should always know exist. Merlin offers to set them up once when the list is empty, keeps at most 10, stores only the title, locator, one-line purpose, optional Linear project, and timestamps, and reads document bodies live through native connectors when a document's purpose matches the item or request. In a fresh installation, once your refresh sources are authorized, say “Set up my Merlin key documents.” and add the two to five documents your work depends on. During Refresh, Merlin re-reads each key document's title (never its body) and records the result; a document Merlin can no longer read becomes a Needs you item with a Fix action until access is restored, the locator is changed, or the document is removed. Working records and brief candidates cite the key documents that informed them as `key_document` source references. Existing installations upgrade in place: after updating, the first `read_merlin` shows an empty list and Merlin makes the same one-time offer.
 
 For “capture this work,” Merlin reads the exact task, chat, meeting, transcript, or document; extracts one actionable outcome; and checks Linear for the team, project, owner, and duplicates. A Codex task is recorded directly as a versioned reference, without an intermediate handoff file. Merlin then presents one decision-ready TL;DR with the exact proposed write, necessary context, and material tradeoffs. Merlin stops before the shared write. Only explicit approval permits it to refresh the Linear facts, apply the native change, read it back, and reconcile it. Partial, mismatched, or failed results remain `unknown` and visible. Private source bodies stay out of local operating records; Merlin retains only their locator, version fingerprint, and evidence location.
 
-Merlin stores state and private per-instance user configuration, including the primary work system, at `~/.merlin/merlin.sqlite3` with an owner-only directory
+Merlin stores state and private per-instance user configuration, including the primary work system and refresh sources, at `~/.merlin/merlin.sqlite3` with an owner-only directory
 and files. Existing databases receive a verified pre-migration snapshot in
 `~/.merlin-backups` before an ordered schema migration; a failed migration
 leaves the original untouched. Use
@@ -219,13 +219,16 @@ the local record obsolete. Third-state settlement is local only, preserves
 prior applied receipts, and never writes to the provider.
 
 `scope: "full"` is the explicit presentation path for an opened brief, today's
-pull, or a foreground Refresh. One server read returns every unresolved current
-and backlog summary once, plus bounded project and affected-object context from
+pull, or a foreground Refresh. One server read returns the unresolved current
+and backlog summaries once, plus bounded project and affected-object context from
 the exact local records. It does not return brief `material_facts`, source
 references, source or artifact locators, provider bodies, manifests, or
 before/after values. Missing or invalid URLs are omitted; only observed
-destination/provider URLs are eligible. The read fails closed instead of truncating records
-when it exceeds 24 unresolved records or 25,000 serialized characters. Default,
+destination/provider URLs are eligible. Above 24 unresolved records or 25,000
+serialized characters the read is shortened: every current item is listed, full
+context goes to the first records that fit, the rest appear as one line each,
+and backlog records that still do not fit are counted and left to the backlog
+read. Default,
 Refresh, backlog, item, and exact operating reads keep their existing contracts.
 
 Run the read-only adoption gate against an explicit database before broadening

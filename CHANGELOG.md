@@ -11,6 +11,21 @@ dated version section and use them as the source for the GitHub release note.
 
 ## Unreleased
 
+### Added
+
+- You can choose which of Calendar, Gmail and Slack Refresh uses, so you no
+  longer need all three. First-run setup asks, and you can change the choice
+  later by asking Merlin. Refresh requires exactly the sources you choose, plus
+  Linear when it is your primary work system, and does not read the others or
+  report them as failed. Linear alone is enough. A change to either setting that
+  would leave no source is rejected with `no_refresh_sources`. If you already
+  answered the Linear question, Merlin does not ask and still requires all three.
+- State written by this version uses payload schema 5, which adds
+  `refresh_sources`. Merlin 0.21.0 cannot read it. The first write after
+  upgrading saves schema 5 and takes no automatic snapshot, so run the state
+  CLI's `backup` command before upgrading. To go back, restore that pre-upgrade
+  snapshot before starting 0.21.0.
+
 ### Changed
 
 - Daily work reconciliation treats T3 as one optional source of host session
@@ -37,6 +52,15 @@ dated version section and use them as the source for the GitHub release note.
   that holds the write lock. A call that still times out waiting for the lock
   returns a `database_busy` error marked `retryable` instead of an internal or
   unreadable-database error.
+- The full brief no longer stops with `full_brief_too_large` above 24 records or
+  25,000 characters. It keeps full context for the first records in presented
+  order, with approved and unknown records first and current items before
+  backlog, and lists the rest by kind, id, title and status. Every current item
+  is listed before full context is given out, so backlog records are the first
+  to be left out and counted when the response runs out of room. `full_brief_complete`
+  is `false` whenever any record lacks full context, and
+  `full_brief_shortened_count` counts the shortened and left-out records. The
+  skill names the `brief` and `backlog` reads that return the rest.
 - The updater now refuses a version other than the one you approved before it
   runs a Claude Code plugin update or a Codex local reinstall, instead of
   installing first and failing the version check afterward. A Codex marketplace

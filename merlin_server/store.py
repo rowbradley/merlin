@@ -16,8 +16,8 @@ from .schema import (
     CANONICAL_MEETING_CONTENT_SOURCES, MAX_CONTEXT, MAX_DECISION, MAX_ITEMS, MAX_KEY_DOCUMENT_ERROR, MAX_KEY_DOCUMENTS,
     MAX_NEXT_ACTION, MAX_SUBJECTS, MerlinError, decode_state, derive_item, derive_prepared_context,
     PRIMARY_WORK_SYSTEMS, derive_key_document, empty_state, project_state, timestamp,
-    validate_backup_config, validate_backup_receipt, validate_coverage,
-    validate_refresh_errors, validate_source_refs,
+    required_refresh_sources, validate_backup_config, validate_backup_receipt, validate_coverage,
+    validate_refresh_errors, validate_refresh_sources, validate_source_refs,
 )
 
 
@@ -75,11 +75,7 @@ class MerlinStore:
             derived_items = []
 
         def update(state: dict) -> None:
-            validate_coverage(
-                coverage,
-                outcome,
-                state["user_config"]["primary_work_system"],
-            )
+            validate_coverage(coverage, outcome, state["user_config"])
             state["latest_attempt"] = {
                 "outcome": outcome,
                 "attempted_at": attempted,
@@ -285,11 +281,13 @@ class MerlinStore:
         canonical_meeting_content_source: str | None | object = _UNSET,
         primary_work_system: str | None | object = _UNSET,
         backup: dict | None | object = _UNSET,
+        refresh_sources: list[str] | None | object = _UNSET,
     ) -> dict:
         if (
             canonical_meeting_content_source is _UNSET
             and primary_work_system is _UNSET
             and backup is _UNSET
+            and refresh_sources is _UNSET
         ):
             raise MerlinError("invalid_user_config", "at least one user config field is required")
         if (
@@ -315,6 +313,11 @@ class MerlinStore:
                 validate_backup_config(backup)
             except ValueError as error:
                 raise MerlinError("invalid_user_config", str(error)) from error
+        if refresh_sources is not _UNSET:
+            try:
+                validate_refresh_sources(refresh_sources)
+            except ValueError as error:
+                raise MerlinError("invalid_user_config", str(error)) from error
         now = datetime.now(timezone.utc)
 
         def update(payload: dict) -> None:
@@ -326,6 +329,14 @@ class MerlinStore:
                 payload["user_config"]["primary_work_system"] = primary_work_system
             if backup is not _UNSET:
                 payload["user_config"]["backup"] = deepcopy(backup)
+            if refresh_sources is not _UNSET:
+                payload["user_config"]["refresh_sources"] = deepcopy(refresh_sources)
+            if not required_refresh_sources(payload["user_config"]):
+                raise MerlinError(
+                    "no_refresh_sources",
+                    "refresh needs at least one source: include calendar, gmail, or slack in "
+                    "refresh_sources, or set primary_work_system to linear",
+                )
 
         return self._write(base_revision, update, now)
 
