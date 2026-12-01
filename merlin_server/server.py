@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 import json
+import sqlite3
 import sys
 from typing import Any, Callable
 from urllib.parse import urlparse
@@ -462,6 +463,24 @@ def _internal_error(error: Exception) -> dict[str, Any]:
         "isError": True,
         "_meta": {"merlin": {"error_code": "internal_error"}},
     }
+
+
+def _is_lock_timeout(error: BaseException | None) -> bool:
+    return (
+        isinstance(error, sqlite3.OperationalError)
+        and getattr(error, "sqlite_errorcode", 0) & 0xFF == sqlite3.SQLITE_BUSY
+    )
+
+
+def _database_busy() -> dict[str, Any]:
+    result = _error(
+        MerlinError(
+            "database_busy",
+            "another process is using the local Merlin database; retry this call",
+        )
+    )
+    result["structuredContent"]["error"]["retryable"] = True
+    return result
 
 
 def _is_backlog_item(item: dict[str, Any], brief_projection: dict[str, Any]) -> bool:
@@ -1257,9 +1276,10 @@ def _result_or_error(function: Callable[..., dict[str, Any]]) -> Callable[..., d
         except OperatingError as error:
             return _error(error)
         except StorageError as error:
-            return _error(error)
+            # Opening the database wraps SQLite errors, so the lock timeout is the cause.
+            return _database_busy() if _is_lock_timeout(error.__cause__) else _error(error)
         except Exception as error:
-            return _internal_error(error)
+            return _database_busy() if _is_lock_timeout(error) else _internal_error(error)
 
     return wrapped
 
@@ -1835,6 +1855,16 @@ def _dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(arguments, dict):
             raise ValueError("Tool arguments must be an object")
         tool = next(tool for tool in TOOLS if tool["name"] == name)
+        allowed = tool["inputSchema"]["properties"]
+        unknown = [field for field in arguments if field not in allowed]
+        if unknown:
+            return _error(
+                MerlinError(
+                    "invalid_tool_input",
+                    f"unknown tool input fields: {', '.join(unknown)}; "
+                    f"allowed fields: {', '.join(allowed)}",
+                )
+            )
         missing = [
             field
             for field in tool["inputSchema"].get("required", [])
@@ -1846,6 +1876,10 @@ def _dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
                     "invalid_tool_input",
                     f"missing required tool input fields: {', '.join(missing)}",
                 )
+            )
+        if "base_revision" in arguments and type(arguments["base_revision"]) is not int:
+            return _error(
+                MerlinError("invalid_tool_input", "base_revision must be an integer")
             )
         return handler(**arguments)
     if method == "prompts/list":
@@ -1860,11 +1894,23 @@ def _write_message(message: dict[str, Any]) -> None:
 
 
 def run_stdio() -> None:
-    for line in sys.stdin:
+    # UTF-8 cannot encode an unpaired surrogate, and strict JSON clients reject its escape, so replace it.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    for line in sys.stdin.buffer:
         if not line.strip():
             continue
         try:
-            request = json.loads(line)
+            request = json.loads(line.decode("utf-8"))
+        except (ValueError, RecursionError) as error:
+            _write_message(
+                {
+                    "jsonrpc": "2.0",
+                    "id": None,
+                    "error": {"code": -32700, "message": f"Parse error: {error}"},
+                }
+            )
+            continue
+        try:
             request_id = request.get("id")
             method = request.get("method")
             if request_id is None:
