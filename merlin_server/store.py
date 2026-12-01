@@ -63,6 +63,8 @@ class MerlinStore:
             derived_items = [derive_item(item) for item in items or []]
             if len(derived_items) > MAX_ITEMS:
                 raise MerlinError("too_many_items", "a brief may contain at most six items")
+            if len({item["item_id"] for item in derived_items}) != len(derived_items):
+                raise MerlinError("duplicate_item", "each item needs a distinct subject_key or material_facts")
         else:
             validate_refresh_errors(errors or [])
             derived_items = []

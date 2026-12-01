@@ -414,6 +414,16 @@ def test_coverage_stored_before_field_limits_stays_readable_and_all_clear(tmp_pa
     assert projection["all_clear"] is True
 
 
+def test_refresh_rejects_duplicate_items(tmp_path) -> None:
+    merlin = store(tmp_path)
+
+    with pytest.raises(MerlinError) as error:
+        merlin.commit_refresh(0, "success", NOW, complete_coverage(), items=[candidate(), candidate()])
+
+    assert error.value.code == "duplicate_item"
+    assert merlin.read(now=NOW)["revision"] == 0
+
+
 def set_store_clock(monkeypatch, moment: datetime) -> None:
     class StoreClock(datetime):
         @classmethod
