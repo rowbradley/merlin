@@ -338,12 +338,11 @@ def restore_database(
         raise StorageError("snapshot_is_live_database", "snapshot must not be the live database")
     if not snapshot.exists() or not snapshot.is_file():
         raise StorageError("snapshot_missing", f"snapshot does not exist: {snapshot}")
+    _refuse_newer_snapshot(snapshot)
     snapshot_status = _inspect_sqlite(snapshot)
     snapshot_metadata = _read_snapshot_metadata(snapshot, snapshot_status)
     if snapshot_status["integrity_check"] != "ok":
         raise StorageError("snapshot_invalid", "snapshot failed SQLite integrity validation")
-    if snapshot_status["database_schema_version"] > CURRENT_DATABASE_SCHEMA_VERSION:
-        raise StorageError("snapshot_schema_newer", "snapshot schema is newer than this Merlin installation")
     needs_migration = (
         0 < snapshot_status["database_schema_version"] < CURRENT_DATABASE_SCHEMA_VERSION
     )
@@ -893,6 +892,21 @@ def _validated_backup_directory(
     return directory
 
 
+def _refuse_newer_snapshot(snapshot: Path) -> None:
+    # This release may not understand a newer snapshot's payload or metadata,
+    # so the schema version is checked before either is read.
+    try:
+        connection = _read_connection(snapshot)
+        try:
+            version = _user_version(connection)
+        finally:
+            connection.close()
+    except sqlite3.DatabaseError as error:
+        raise StorageError("database_unreadable", f"could not inspect SQLite database: {error}") from error
+    if version > CURRENT_DATABASE_SCHEMA_VERSION:
+        raise StorageError("snapshot_schema_newer", "snapshot schema is newer than this Merlin installation")
+
+
 def _read_snapshot_metadata(snapshot: Path, status: dict[str, Any]) -> dict[str, Any]:
     metadata_path = Path(f"{snapshot}.json")
     if not metadata_path.exists():
@@ -928,7 +942,6 @@ def _read_snapshot_metadata(snapshot: Path, status: dict[str, Any]) -> dict[str,
         and metadata["from_database_schema"] == status["database_schema_version"]
         and isinstance(metadata["to_database_schema"], int)
         and metadata["from_database_schema"] <= metadata["to_database_schema"]
-        and metadata["to_database_schema"] <= CURRENT_DATABASE_SCHEMA_VERSION
         and metadata["payload_schema"] == status["payload_schema_version"]
         and metadata["sha256"] == _file_sha256(snapshot)
     )

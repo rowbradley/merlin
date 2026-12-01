@@ -545,6 +545,49 @@ def test_failed_snapshot_migration_leaves_live_state_untouched(
     assert list(scratch.iterdir()) == []
 
 
+@pytest.mark.parametrize("newer_payload", [False, True])
+def test_restore_names_a_snapshot_from_a_newer_schema(
+    tmp_path: Path, newer_payload: bool
+) -> None:
+    source = tmp_path / "source" / "merlin.sqlite3"
+    initialize_database(source, now=NOW)
+    with sqlite3.connect(source) as connection:
+        connection.execute(f"PRAGMA user_version = {CURRENT_DATABASE_SCHEMA_VERSION + 1}")
+    snapshot = Path(backup_database(source, reason="manual", now=NOW)["backup_path"])
+    if newer_payload:
+        with sqlite3.connect(snapshot) as connection:
+            connection.execute(
+                "INSERT INTO merlin_state VALUES (1, 1, ?)",
+                (json.dumps({"schema_version": 99}),),
+            )
+    database = tmp_path / "state" / "merlin.sqlite3"
+    MerlinStore(database).mark_key_documents_prompted(0)
+    live_bytes = database.read_bytes()
+
+    with pytest.raises(StorageError) as caught:
+        restore_database(database, snapshot, replace=True, now=NOW)
+
+    assert caught.value.code == "snapshot_schema_newer"
+    assert database.read_bytes() == live_bytes
+
+
+def test_restore_accepts_a_supported_snapshot_taken_before_a_newer_migration(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "state" / "merlin.sqlite3"
+    initialize_database(database, now=NOW)
+    snapshot = Path(backup_database(database, reason="manual", now=NOW)["backup_path"])
+    metadata_path = Path(f"{snapshot}.json")
+    metadata = json.loads(metadata_path.read_text())
+    metadata["reason"] = "schema_migration"
+    metadata["to_database_schema"] = CURRENT_DATABASE_SCHEMA_VERSION + 1
+    metadata_path.write_text(json.dumps(metadata))
+
+    restored = restore_database(database, snapshot, replace=True, now=NOW)
+
+    assert restored["database_schema_version"] == CURRENT_DATABASE_SCHEMA_VERSION
+
+
 def test_backup_refuses_the_live_database_directory_and_its_descendants(tmp_path: Path) -> None:
     database = tmp_path / "state" / "merlin.sqlite3"
     initialize_database(database, now=NOW)
