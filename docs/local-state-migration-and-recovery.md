@@ -46,9 +46,11 @@ iCloud, or another active synchronization path.
 
 Inspect or explicitly run the automatic migration from either installed host
 package or a source checkout. The commands below run from the plugin root. From
-any other working directory, prefix each with `PYTHONPATH=<plugin-root>`, where
+any other working directory, run each as
+`PYTHONPATH="<plugin-root>" python3 -P -m merlin_server.state_cli ...`, where
 `<plugin-root>` is the source checkout, or the directory two levels above the
-installed `skills/merlin` directory:
+installed `skills/merlin` directory. `-P` keeps a `merlin_server` directory in
+the working directory from being used instead:
 
 ```bash
 python3 -m merlin_server.state_cli status

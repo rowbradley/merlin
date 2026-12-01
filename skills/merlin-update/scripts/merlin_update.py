@@ -162,8 +162,11 @@ def _parse_time(value: str, label: str) -> datetime:
 def _notice_database() -> Path:
     state_directory = Path(os.environ.get("MERLIN_STATE_DIR", "~/.merlin")).expanduser()
     state_directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    state_directory.chmod(0o700)
     database = state_directory / "merlin.sqlite3"
-    os.close(os.open(database, os.O_CREAT | os.O_WRONLY, 0o600))
+    database.touch(mode=0o600)
+    # SQLite gives journal files the database's mode, so this also covers them.
+    database.chmod(0o600)
     return database
 
 

@@ -1312,6 +1312,19 @@ def test_automatic_check_cadence_is_independent_for_each_host(tmp_path: Path) ->
     }
 
 
+def test_update_notice_state_tightens_modes_left_by_an_earlier_version(tmp_path: Path) -> None:
+    state_directory = tmp_path / "state"
+    state_directory.mkdir(mode=0o755)
+    database = state_directory / "merlin.sqlite3"
+    database.touch(mode=0o644)
+
+    result = _run_updater(tmp_path, {}, "check-due")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert state_directory.stat().st_mode & 0o777 == 0o700
+    assert database.stat().st_mode & 0o777 == 0o600
+
+
 def test_update_notice_state_is_created_private(tmp_path: Path) -> None:
     result = _run_updater(tmp_path, {}, "check-due")
 

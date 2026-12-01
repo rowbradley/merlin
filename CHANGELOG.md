@@ -21,15 +21,19 @@ dated version section and use them as the source for the GitHub release note.
 ### Fixed
 
 - The updater now refuses a version other than the one you approved before it
-  runs any install or update command, instead of installing first and failing
-  the version check afterward.
-- The updater now creates the Merlin state directory as `0700` and its database
-  as `0600`, matching what the server requires, when it runs before the server
-  has ever started. A database that holds only the updater's notice table no
+  runs a Claude Code plugin update or a Codex local reinstall, instead of
+  installing first and failing the version check afterward. A Codex marketplace
+  upgrade still checks the version after the upgrade, because the new version
+  is not known before it.
+- The updater now keeps the Merlin state directory at `0700` and its database
+  at `0600`, matching what the server requires, including when it runs before
+  the server has ever started or finds wider modes left by an earlier version. A database that holds only the updater's notice table no
   longer gets a pre-migration snapshot on the first server start.
 - The documented state backup command now runs from any working directory on an
   installed Claude Code or Codex plugin by setting `PYTHONPATH` to the plugin
-  root, which is two directories above the `skills/merlin` directory.
+  root, which is two directories above the `skills/merlin` directory, and
+  passing `-P` so a `merlin_server` directory in the working directory is not
+  used instead.
 - Snapshots at database schema 1, including the automatic snapshot taken before
   the upgrade to schema 2, can now be restored. Merlin migrates and validates a
   private temporary copy before it replaces live state, so a failed migration

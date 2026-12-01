@@ -62,7 +62,10 @@ def test_documented_backup_command_runs_from_any_working_directory(tmp_path: Pat
         "MERLIN_BACKUP_DIR": str(tmp_path / "backups"),
     }
     elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
+    shadow = elsewhere / "merlin_server"
+    shadow.mkdir(parents=True)
+    (shadow / "__init__.py").write_text("")
+    (shadow / "state_cli.py").write_text("raise SystemExit('ran the working directory copy')\n")
 
     for skill_directory in (ROOT / "skills" / "merlin", ROOT / "plugins" / "claude" / "skills" / "merlin"):
         command = documented.group(1).replace("<skill-directory>", str(skill_directory))
