@@ -16,6 +16,12 @@ from .store import default_database_path
 
 _SETTLEMENT_KINDS = ("native_reconciliation", "workspace_import", "prepared_change")
 _SETTLEMENT_RESOLUTIONS = ("abandoned", "superseded")
+# Each kind's table, and the column that identifies the external change it would make.
+_SETTLEMENT_TABLES = {
+    "native_reconciliation": ("operating_native_reconciliations", "manifest_hash"),
+    "workspace_import": ("operating_workspace_imports", "proposal"),
+    "prepared_change": ("operating_previews", "destination"),
+}
 
 _BASE_OPERATING_TABLES = frozenset(
     {"operating_meta", "operating_sources", "operating_mandates", "operating_previews"}
@@ -1169,6 +1175,9 @@ class OperatingStore:
                     "only a prepared preview can begin an external apply",
                     current_revision=revision,
                 )
+            self._assert_newer_than_settlement(
+                connection, "prepared_change", preview_id, [clean_snapshot], revision
+            )
             self._validate_snapshot_matches_destination(
                 clean_snapshot, destination
             )
@@ -1305,13 +1314,13 @@ class OperatingStore:
                     "source identity already exists with different provenance metadata",
                     current_revision=revision,
                 )
-            existing = connection.execute(
-                "SELECT id FROM operating_previews WHERE fingerprint = ?", (fingerprint,)
-            ).fetchone()
-            if existing is not None:
+            fingerprint, existing_id = self._prepare_fingerprint(
+                connection, "prepared_change", fingerprint
+            )
+            if existing_id is not None:
                 projection = self._projection(connection)
                 connection.commit()
-                return self._write_result(projection, existing["id"], duplicate=True)
+                return self._write_result(projection, existing_id, duplicate=True)
             if base_revision != revision:
                 raise OperatingError(
                     "revision_conflict", "operating state changed; reload before writing", current_revision=revision
@@ -1406,16 +1415,16 @@ class OperatingStore:
         try:
             connection.execute("BEGIN IMMEDIATE")
             revision = self._revision(connection)
-            existing = connection.execute(
-                "SELECT id FROM operating_workspace_imports WHERE fingerprint = ?", (fingerprint,)
-            ).fetchone()
-            if existing is not None:
+            fingerprint, existing_id = self._prepare_fingerprint(
+                connection, "workspace_import", fingerprint
+            )
+            if existing_id is not None:
                 projection = self._projection(
-                    connection, full_workspace_import_id=existing["id"]
+                    connection, full_workspace_import_id=existing_id
                 )
                 connection.commit()
                 return self._workspace_import_write_result(
-                    projection, existing["id"], duplicate=True
+                    projection, existing_id, duplicate=True
                 )
             if base_revision != revision:
                 raise OperatingError(
@@ -1507,6 +1516,9 @@ class OperatingStore:
                     "operating state changed; reload before writing",
                     current_revision=revision,
                 )
+            self._assert_newer_than_settlement(
+                connection, "workspace_import", workspace_import_id, [clean_snapshot], revision
+            )
             sources = self._validate_workspace_sources(
                 self._decode_json_list(workspace_import["sources"])
             )
@@ -1679,17 +1691,16 @@ class OperatingStore:
         try:
             connection.execute("BEGIN IMMEDIATE")
             revision = self._revision(connection)
-            existing = connection.execute(
-                "SELECT id FROM operating_native_reconciliations WHERE fingerprint = ?",
-                (fingerprint,),
-            ).fetchone()
-            if existing is not None:
+            fingerprint, existing_id = self._prepare_fingerprint(
+                connection, "native_reconciliation", fingerprint
+            )
+            if existing_id is not None:
                 projection = self._projection(
-                    connection, full_native_reconciliation_id=existing["id"]
+                    connection, full_native_reconciliation_id=existing_id
                 )
                 connection.commit()
                 return self._native_reconciliation_write_result(
-                    projection, existing["id"], duplicate=True
+                    projection, existing_id, duplicate=True
                 )
             if base_revision != revision:
                 raise OperatingError(
@@ -1815,6 +1826,16 @@ class OperatingStore:
                     "operating state changed; reload before writing",
                     current_revision=revision,
                 )
+            self._assert_not_settled(
+                connection, "native_reconciliation", approved_native_reconciliation_id, revision
+            )
+            self._assert_newer_than_settlement(
+                connection,
+                "native_reconciliation",
+                native_reconciliation_id,
+                [*clean_sources, *clean_observations],
+                revision,
+            )
             if (
                 approved_native["manifest_hash"] != manifest_hash
                 or native["manifest_hash"] != manifest_hash
@@ -2271,6 +2292,57 @@ class OperatingStore:
                 f"this {record_kind.replace('_', ' ')} was {row['resolution']}; prepare a new record instead of reusing it",
                 current_revision=revision,
             )
+
+    @staticmethod
+    def _prepare_fingerprint(
+        connection: sqlite3.Connection, record_kind: str, fingerprint: str
+    ) -> tuple[str, str | None]:
+        """Return the fingerprint to prepare under and the unsettled record that already holds it, if any."""
+        table, _ = _SETTLEMENT_TABLES[record_kind]
+        while True:
+            existing = connection.execute(
+                "SELECT r.id, s.resolution "
+                f"FROM {table} r LEFT JOIN operating_settlements s "
+                "ON s.record_kind = ? AND s.record_id = r.id WHERE r.fingerprint = ?",
+                (record_kind, fingerprint),
+            ).fetchone()
+            if existing is None:
+                return fingerprint, None
+            if existing["resolution"] is None:
+                return fingerprint, existing["id"]
+            # A settled record keeps its unique fingerprint, so its successor derives one from it.
+            fingerprint = _identity(
+                {"fingerprint": fingerprint, "settled_record_id": existing["id"]}
+            )
+
+    @classmethod
+    def _assert_newer_than_settlement(
+        cls,
+        connection: sqlite3.Connection,
+        record_kind: str,
+        record_id: str,
+        approval_evidence: list[dict],
+        revision: int,
+    ) -> None:
+        """Keep evidence from before an earlier attempt was settled from approving the same change again."""
+        table, change = _SETTLEMENT_TABLES[record_kind]
+        oldest = min(
+            datetime.fromisoformat(evidence["observed_at"]) for evidence in approval_evidence
+        )
+        for row in connection.execute(
+            f"SELECT s.evidence FROM {table} r JOIN {table} earlier ON earlier.{change} = r.{change} "
+            "JOIN operating_settlements s ON s.record_kind = ? AND s.record_id = earlier.id "
+            "WHERE r.id = ?",
+            (record_kind, record_id),
+        ):
+            for proof in cls._decode_json_list(row["evidence"]):
+                if oldest <= datetime.fromisoformat(proof["read_back"]["observed_at"]):
+                    raise OperatingError(
+                        "stale_read_back",
+                        "approval evidence must be newer than the read-back that settled an earlier "
+                        "record of this change; reread the sources and destination",
+                        current_revision=revision,
+                    )
 
     @classmethod
     def _validate_settlement_observations(cls, observations: object) -> list[dict]:

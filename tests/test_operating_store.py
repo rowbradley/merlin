@@ -3696,3 +3696,147 @@ def test_prepared_change_settlement_rejects_a_read_older_than_its_approval(tmp_p
 
     assert rejected.value.code == "stale_read_back"
     assert store.read_compact()["previews"][0]["status"] == "unknown"
+
+
+def _native_before_state(operation, observed_at="2026-08-07T15:20:00Z"):
+    return {
+        "operation_id": operation["id"],
+        "read_back": {
+            "observed_at": observed_at,
+            "observed_target_id": operation["target"]["id"],
+            "values": deepcopy(operation["before"]),
+            "error": None,
+        },
+    }
+
+
+def test_abandoned_native_change_can_be_prepared_and_applied_as_a_new_record(tmp_path):
+    store, arguments, first = _prepared_native(tmp_path)
+    first_id = first["native_reconciliation"]["id"]
+    settled = store.settle_operating_record(
+        first["revision"], "native_reconciliation", first_id, "abandoned", "Not now."
+    )
+    with pytest.raises(OperatingError) as stale:
+        store.prepare_native_reconciliation(first["revision"], **arguments)
+    assert stale.value.code == "revision_conflict"
+
+    fresh = store.prepare_native_reconciliation(settled["revision"], **arguments)
+    replayed = store.prepare_native_reconciliation(settled["revision"], **arguments)
+
+    fresh_id = fresh["native_reconciliation"]["id"]
+    assert fresh_id != first_id
+    assert fresh["native_reconciliation"]["application"] is None
+    assert (replayed["duplicate"], replayed["native_reconciliation"]["id"]) == (True, fresh_id)
+    attention = store.read_compact()["native_reconciliations"]
+    assert [(entry["id"], entry["status"]) for entry in attention] == [(fresh_id, "prepared")]
+    approved = _approve(store, arguments, fresh)
+    applied = store.record_native_reconciliation_operation(
+        approved["revision"], fresh_id, "linear-eng-38-checkout",
+        native_operation_read_back(arguments, "linear-eng-38-checkout"),
+    )
+    assert applied["native_reconciliation"]["status"] == "applied"
+    assert store.read(native_reconciliation_id=first_id)["native_reconciliations"][0]["status"] == "abandoned"
+
+
+def test_abandoned_prepared_change_can_be_prepared_again_more_than_once(tmp_path):
+    store, arguments = prepared_store(tmp_path)
+    current = store.prepare_context_promotion(0, **arguments)
+    preview_ids = {current["preview"]["id"]}
+    for _ in range(2):
+        settled = store.settle_operating_record(
+            current["revision"], "prepared_change", current["preview"]["id"], "abandoned", "Not now."
+        )
+        current = store.prepare_context_promotion(settled["revision"], **arguments)
+        assert current["preview"]["status"] == "prepared"
+        preview_ids.add(current["preview"]["id"])
+    assert len(preview_ids) == 3
+
+    preview_id = current["preview"]["id"]
+    approved = store.begin_context_promotion_apply(current["revision"], preview_id, empty_linear_snapshot())
+    applied = store.reconcile_context_promotion(approved["revision"], preview_id, verified_linear_result())
+    assert applied["preview"]["status"] == "applied"
+
+
+def _reprepared_workspace_import(tmp_path):
+    store, arguments, first_id, approved = _approved_workspace_import(tmp_path)
+    unknown = store.reconcile_workspace_import(
+        approved["revision"], first_id, _workspace_before_state("2026-08-07T01:50:00Z")
+    )
+    settled = _abandon_workspace(
+        store, unknown["revision"], first_id, _workspace_before_state("2026-08-07T01:55:00Z")
+    )
+    fresh = store.prepare_workspace_import(settled["revision"], **arguments)
+    return store, arguments["destination_snapshot"], first_id, fresh
+
+
+def test_abandoned_workspace_import_can_be_prepared_and_applied_as_a_new_record(tmp_path):
+    store, snapshot, first_id, fresh = _reprepared_workspace_import(tmp_path)
+    fresh_id = fresh["workspace_import"]["id"]
+    assert fresh_id != first_id
+    assert fresh["workspace_import"]["status"] == "prepared"
+    approved = store.begin_workspace_import_apply(
+        fresh["revision"], fresh_id, {**snapshot, "observed_at": "2026-08-07T02:00:00Z"}
+    )
+    applied = store.reconcile_workspace_import(
+        approved["revision"], fresh_id, _workspace_result("2026-08-07T02:05:00Z")
+    )
+    assert applied["workspace_import"]["status"] == "applied"
+
+
+def test_new_native_record_cannot_reuse_the_settled_approval_or_its_evidence(tmp_path):
+    store, arguments, first = _prepared_native(tmp_path)
+    first_id = first["native_reconciliation"]["id"]
+    operation = arguments["operations"][0]
+    approved = _approve(store, arguments, first)
+    failed = {**native_operation_read_back(arguments, operation["id"]), "error": "timeout"}
+    unknown = store.record_native_reconciliation_operation(approved["revision"], first_id, operation["id"], failed)
+    settled = store.settle_operating_record(
+        unknown["revision"], "native_reconciliation", first_id, "abandoned", "Never landed.",
+        observations=[_native_before_state(operation)],
+    )
+    fresh = store.prepare_native_reconciliation(settled["revision"], **arguments)
+    fresh_id = fresh["native_reconciliation"]["id"]
+
+    def begin(approved_id, observed_at):
+        return store.begin_native_reconciliation_apply(
+            fresh["revision"], fresh_id, approved_id, fresh["native_reconciliation"]["manifest_hash"],
+            [{**source, "observed_at": observed_at} for source in arguments["source_versions"]],
+            [{**entry, "observed_at": observed_at} for entry in native_target_observations(arguments)],
+        )
+
+    for approved_id, observed_at, code in [
+        (first_id, "2026-08-07T15:25:00Z", "invalid_transition"),
+        (fresh_id, "2026-08-07T15:05:00Z", "stale_read_back"),
+    ]:
+        with pytest.raises(OperatingError) as rejected:
+            begin(approved_id, observed_at)
+        assert rejected.value.code == code
+        assert store.read_compact()["native_reconciliations"][0]["status"] == "prepared"
+    assert begin(fresh_id, "2026-08-07T15:25:00Z")["native_reconciliation"]["status"] == "approved"
+
+
+def test_new_prepared_change_cannot_reuse_the_superseded_record_snapshot(tmp_path):
+    store, arguments = prepared_store(tmp_path)
+    first = store.prepare_context_promotion(0, **arguments)
+    first_id = first["preview"]["id"]
+    approved = store.begin_context_promotion_apply(first["revision"], first_id, empty_linear_snapshot())
+    landed = verified_linear_result()
+    landed["issue"]["description"] = "Edited after it landed."
+    unknown = store.reconcile_context_promotion(approved["revision"], first_id, landed)
+    settled = store.settle_operating_record(
+        unknown["revision"], "prepared_change", first_id, "superseded", "Edited by its owner.",
+        provider_read_back={**landed, "observed_at": "2026-08-06T21:05:00Z"},
+    )
+    fresh = store.prepare_context_promotion(settled["revision"], **arguments)
+
+    with pytest.raises(OperatingError) as rejected:
+        store.begin_context_promotion_apply(fresh["revision"], fresh["preview"]["id"], empty_linear_snapshot())
+    assert rejected.value.code == "stale_read_back"
+
+
+def test_new_workspace_import_cannot_reuse_the_abandoned_record_snapshot(tmp_path):
+    store, snapshot, _, fresh = _reprepared_workspace_import(tmp_path)
+
+    with pytest.raises(OperatingError) as rejected:
+        store.begin_workspace_import_apply(fresh["revision"], fresh["workspace_import"]["id"], snapshot)
+    assert rejected.value.code == "stale_read_back"
