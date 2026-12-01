@@ -23,10 +23,12 @@ dated version section and use them as the source for the GitHub release note.
   would leave no source is rejected with `no_refresh_sources`. If you already
   answered the Linear question, Merlin does not ask and still requires all three.
 - State written by this version uses payload schema 5, which adds
-  `refresh_sources`. Merlin 0.21.0 cannot read it. The first write after
-  upgrading saves schema 5 and takes no automatic snapshot, so run the state
-  CLI's `backup` command before upgrading. To go back, restore that pre-upgrade
-  snapshot before starting 0.21.0.
+  `refresh_sources`. Merlin 0.21.0 cannot read it. Before the first write that
+  stores schema 5, Merlin saves a verified `schema_migration` snapshot of the
+  earlier state in the backup directory: `~/.merlin-backups` by default, or
+  `MERLIN_BACKUP_DIR`. If the snapshot cannot be saved, the write is refused
+  and the stored state stays as it was. To go back, restore that snapshot with
+  the state CLI before starting 0.21.0.
 
 ### Changed
 
