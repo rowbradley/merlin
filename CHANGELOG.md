@@ -23,6 +23,10 @@ dated version section and use them as the source for the GitHub release note.
   allowed fields instead of an internal server error. A `base_revision` that is
   not an integer returns the same error. Previously a string could never match
   the saved revision, and `true` was accepted as revision 1.
+- Once Merlin has opened its database, reads no longer wait for another process
+  that holds the write lock. A call that still times out waiting for the lock
+  returns a `database_busy` error marked `retryable` instead of an internal or
+  unreadable-database error.
 
 ## 0.21.0 - 2026-10-08
 

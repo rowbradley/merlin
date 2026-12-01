@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -2461,6 +2462,94 @@ async def test_non_integer_base_revision_is_invalid_input_without_changing_state
         assert error["code"] == "invalid_tool_input"
         assert "base_revision" in error["message"]
     assert result_structured_content(after)["revision"] == 1
+
+
+@pytest.fixture
+def short_lock_timeout(monkeypatch) -> None:
+    connect = sqlite3.connect
+    monkeypatch.setattr(
+        sqlite3,
+        "connect",
+        lambda *args, **kwargs: connect(*args, **{**kwargs, "timeout": 0.05}),
+    )
+
+
+def test_read_tools_do_not_wait_for_a_concurrent_writer(
+    tmp_path, monkeypatch, short_lock_timeout
+) -> None:
+    monkeypatch.setenv("MERLIN_STATE_DIR", str(tmp_path))
+    database = tmp_path / "merlin.sqlite3"
+    MerlinStore(database)
+    before = database.read_bytes()
+    writer = sqlite3.connect(database)
+    try:
+        writer.execute("BEGIN IMMEDIATE")
+        results = [
+            server_module.read_merlin(scope=scope)
+            for scope in ("brief", "refresh", "backlog", "preparation")
+        ]
+        results.append(server_module.read_merlin_operating_state())
+    finally:
+        writer.rollback()
+        writer.close()
+
+    assert [result["structuredContent"].get("error") for result in results] == [None] * 5
+    assert database.read_bytes() == before
+
+
+def test_write_lock_timeout_is_a_retryable_database_busy_error(
+    tmp_path, monkeypatch, short_lock_timeout
+) -> None:
+    monkeypatch.setenv("MERLIN_STATE_DIR", str(tmp_path))
+    database = tmp_path / "merlin.sqlite3"
+    MerlinStore(database)
+    arguments = {"base_revision": 0, "primary_work_system": "none"}
+    writer = sqlite3.connect(database)
+    try:
+        writer.execute("BEGIN IMMEDIATE")
+        busy = server_module.set_user_config(**arguments)
+    finally:
+        writer.rollback()
+        writer.close()
+    retried = server_module.set_user_config(**arguments)
+
+    assert busy["isError"] is True
+    assert busy["_meta"]["merlin"]["error_code"] == "database_busy"
+    assert busy["structuredContent"]["error"]["code"] == "database_busy"
+    assert busy["structuredContent"]["error"]["retryable"] is True
+    assert "retry" in busy["content"][0]["text"].lower()
+    assert retried["structuredContent"]["revision"] == 1
+
+
+def test_lock_timeout_while_opening_the_database_is_database_busy(
+    tmp_path, monkeypatch, short_lock_timeout
+) -> None:
+    MerlinStore(tmp_path / "seed" / "merlin.sqlite3")
+    shutil.copytree(tmp_path / "seed", tmp_path / "state")
+    monkeypatch.setenv("MERLIN_STATE_DIR", str(tmp_path / "state"))
+    writer = sqlite3.connect(tmp_path / "state" / "merlin.sqlite3")
+    try:
+        writer.execute("BEGIN IMMEDIATE")
+        busy = server_module.read_merlin()
+    finally:
+        writer.rollback()
+        writer.close()
+
+    assert busy["structuredContent"]["error"]["code"] == "database_busy"
+
+
+def test_other_database_errors_are_not_reported_as_busy(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("MERLIN_STATE_DIR", str(tmp_path))
+    (tmp_path / "merlin.sqlite3").write_bytes(b"not a database" * 100)
+
+    def query_missing_table():
+        sqlite3.connect(":memory:").execute("SELECT * FROM missing_table")
+
+    unreadable = server_module.read_merlin()
+    unexpected = server_module._result_or_error(query_missing_table)()
+
+    assert unreadable["structuredContent"]["error"]["code"] == "database_unreadable"
+    assert unexpected["structuredContent"]["error"]["code"] == "internal_error"
 
 
 def test_all_clear_requires_the_read_merlin_projection() -> None:

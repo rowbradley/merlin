@@ -91,6 +91,33 @@ def test_missing_database_reads_as_an_empty_revision_zero_projection(tmp_path) -
     assert projection["visible_items"] == []
 
 
+def test_first_initialization_saves_the_empty_state_row(tmp_path) -> None:
+    store(tmp_path)
+
+    with sqlite3.connect(tmp_path / "merlin.sqlite3") as connection:
+        rows = connection.execute("SELECT singleton, revision FROM merlin_state").fetchall()
+
+    assert rows == [(1, 0)]
+
+
+def test_opening_and_reading_existing_state_does_not_need_the_write_lock(tmp_path) -> None:
+    store(tmp_path)
+    database = tmp_path / "merlin.sqlite3"
+    before = database.read_bytes()
+    writer = sqlite3.connect(database)
+    try:
+        writer.execute("BEGIN IMMEDIATE")
+        projection = store(tmp_path).read()
+        preparation = store(tmp_path).read_preparation()
+    finally:
+        writer.rollback()
+        writer.close()
+
+    assert projection["revision"] == 0
+    assert preparation["revision"] == 0
+    assert database.read_bytes() == before
+
+
 def test_successful_refresh_commits_one_derived_item_with_complete_coverage(tmp_path) -> None:
     projection = refresh(store(tmp_path), [candidate()])
 

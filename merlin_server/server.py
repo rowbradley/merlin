@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 import json
+import sqlite3
 import sys
 from typing import Any, Callable
 from urllib.parse import urlparse
@@ -445,6 +446,24 @@ def _internal_error(error: Exception) -> dict[str, Any]:
         "isError": True,
         "_meta": {"merlin": {"error_code": "internal_error"}},
     }
+
+
+def _is_lock_timeout(error: BaseException | None) -> bool:
+    return (
+        isinstance(error, sqlite3.OperationalError)
+        and getattr(error, "sqlite_errorcode", 0) & 0xFF == sqlite3.SQLITE_BUSY
+    )
+
+
+def _database_busy() -> dict[str, Any]:
+    result = _error(
+        MerlinError(
+            "database_busy",
+            "another process is using the local Merlin database; retry this call",
+        )
+    )
+    result["structuredContent"]["error"]["retryable"] = True
+    return result
 
 
 def _is_backlog_item(item: dict[str, Any], brief_projection: dict[str, Any]) -> bool:
@@ -1240,9 +1259,10 @@ def _result_or_error(function: Callable[..., dict[str, Any]]) -> Callable[..., d
         except OperatingError as error:
             return _error(error)
         except StorageError as error:
-            return _error(error)
+            # Opening the database wraps SQLite errors, so the lock timeout is the cause.
+            return _database_busy() if _is_lock_timeout(error.__cause__) else _error(error)
         except Exception as error:
-            return _internal_error(error)
+            return _database_busy() if _is_lock_timeout(error) else _internal_error(error)
 
     return wrapped
 
