@@ -629,10 +629,15 @@ _SETTLE_OPERATING_RECORD_SCHEMA = {
             "default": None,
         },
         "provider_read_back": {
-            "anyOf": [deepcopy(_RECONCILIATION_INPUT_SCHEMA["properties"]["read_back"]), {"type": "null"}],
+            "anyOf": [
+                deepcopy(_RECONCILIATION_INPUT_SCHEMA["properties"]["read_back"]),
+                deepcopy(_WORKSPACE_IMPORT_RECONCILIATION_SCHEMA["properties"]["read_back"]),
+                {"type": "null"},
+            ],
             "default": None,
             "description": (
-                "Required to abandon or supersede an unknown prepared change: a fresh exact provider read-back. "
+                "Required to abandon or supersede an unknown prepared change, or to abandon an unknown workspace "
+                "import: a fresh exact provider read-back in the shape its reconcile tool accepts. "
                 "Abandonment requires the approved before-state; supersession requires a newer third state of the "
                 "same issue and project already retained by the unresolved application."
             ),
@@ -2127,6 +2132,8 @@ class OperatingStore:
         clean_provider_read_back = (
             None
             if provider_read_back is None
+            else self._validate_workspace_import_read_back(provider_read_back)
+            if record_kind == "workspace_import"
             else self._validate_read_back(provider_read_back)
         )
         not_found = {
@@ -2142,6 +2149,7 @@ class OperatingStore:
             projection = self._projection(
                 connection,
                 full_native_reconciliation_id=record_id if record_kind == "native_reconciliation" else None,
+                full_workspace_import_id=record_id if record_kind == "workspace_import" else None,
             )
             collection = {
                 "native_reconciliation": projection["native_reconciliations"],
@@ -2188,20 +2196,22 @@ class OperatingStore:
                         record, clean_provider_read_back, revision
                     )
             else:
-                if record_kind == "prepared_change" and prior_status == "unknown":
+                if record_kind != "native_reconciliation" and prior_status == "unknown":
                     if clean_observations:
                         raise OperatingError(
                             "invalid_settlement",
-                            "prepared change abandonment uses provider_read_back",
+                            f"{record_kind.replace('_', ' ')} abandonment uses provider_read_back",
                             current_revision=revision,
                         )
-                    evidence = self._prove_prepared_change_not_landed(
-                        record, clean_provider_read_back, revision
-                    )
+                    prove_not_landed = {
+                        "prepared_change": self._prove_prepared_change_not_landed,
+                        "workspace_import": self._prove_workspace_import_not_landed,
+                    }[record_kind]
+                    evidence = prove_not_landed(record, clean_provider_read_back, revision)
                 elif clean_provider_read_back is not None:
                     raise OperatingError(
                         "invalid_settlement",
-                        "provider_read_back is only valid for an unknown prepared change",
+                        "provider_read_back is only valid for an unknown prepared change or workspace import",
                         current_revision=revision,
                     )
                 elif prior_status == "prepared":
@@ -2468,8 +2478,8 @@ class OperatingStore:
     def _prove_prepared_change_superseded(
         cls, record: dict, read_back: dict | None, revision: int
     ) -> list[dict]:
-        retained = cls._validate_prepared_settlement_read_back(
-            record, read_back, revision
+        retained = cls._validate_settlement_read_back(
+            "prepared change", record, read_back, revision
         )
         assert read_back is not None
         evaluated = cls._evaluate_read_back(
@@ -2532,7 +2542,7 @@ class OperatingStore:
     def _prove_prepared_change_not_landed(
         cls, record: dict, read_back: dict | None, revision: int
     ) -> list[dict]:
-        cls._validate_prepared_settlement_read_back(record, read_back, revision)
+        cls._validate_settlement_read_back("prepared change", record, read_back, revision)
         assert read_back is not None
         evaluated = cls._evaluate_read_back(
             read_back,
@@ -2555,35 +2565,69 @@ class OperatingStore:
             )
         return [{"classification": "before", "read_back": read_back}]
 
+    @classmethod
+    def _prove_workspace_import_not_landed(
+        cls, record: dict, read_back: dict | None, revision: int
+    ) -> list[dict]:
+        retained = cls._validate_settlement_read_back(
+            "workspace import", record, read_back, revision
+        )
+        assert read_back is not None
+        proposal = record["proposal"]
+        snapshot = record["application"]["destination_snapshot"]
+        evaluated = cls._evaluate_workspace_import_read_back(
+            read_back, proposal, snapshot, retained
+        )
+        if evaluated["outcome"] == "applied":
+            raise OperatingError(
+                "record_as_applied",
+                "the fresh read-back matches the approved workspace import; reconcile it as applied instead",
+                current_revision=revision,
+            )
+        reused_ids = {project["existing_project_id"] for project in proposal["projects"]}
+        reused_projects = [
+            project for project in snapshot["projects"] if project["id"] in reused_ids
+        ]
+        if read_back["issues"] or read_back["projects"] != reused_projects:
+            raise OperatingError(
+                "observation_inconclusive",
+                "the workspace import read-back does not match the approved before-state",
+                current_revision=revision,
+            )
+        return [{"classification": "before", "read_back": read_back}]
+
     @staticmethod
-    def _validate_prepared_settlement_read_back(
-        record: dict, read_back: dict | None, revision: int
+    def _validate_settlement_read_back(
+        label: str, record: dict, read_back: dict | None, revision: int
     ) -> list[dict]:
         if read_back is None:
             raise OperatingError(
                 "observation_required",
-                "an unknown prepared change needs a fresh provider_read_back",
+                f"an unknown {label} needs a fresh provider_read_back",
                 current_revision=revision,
             )
-        retained = record.get("application", {}).get("read_backs", [])
+        application = record.get("application") or {}
+        retained = application.get("read_backs", [])
         if not retained:
             raise OperatingError(
                 "observation_inconclusive",
-                "the unresolved prepared change has no retained provider evidence",
+                f"the unresolved {label} has no retained provider evidence",
                 current_revision=revision,
             )
-        if datetime.fromisoformat(read_back["observed_at"]) <= datetime.fromisoformat(
-            retained[-1]["observed_at"]
-        ):
+        lower_bound = max(
+            datetime.fromisoformat(evidence["observed_at"])
+            for evidence in [application["destination_snapshot"], *retained]
+        )
+        if datetime.fromisoformat(read_back["observed_at"]) <= lower_bound:
             raise OperatingError(
                 "stale_read_back",
-                "the prepared change read-back must be newer than its retained evidence",
+                f"the {label} read-back must be newer than its approval and retained evidence",
                 current_revision=revision,
             )
         if read_back["error"] is not None:
             raise OperatingError(
                 "observation_inconclusive",
-                "the prepared change read-back reports an error",
+                f"the {label} read-back reports an error",
                 current_revision=revision,
             )
         return retained

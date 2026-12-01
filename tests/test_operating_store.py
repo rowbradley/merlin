@@ -3594,3 +3594,105 @@ def test_a_record_cannot_supersede_itself(tmp_path):
     with pytest.raises(OperatingError) as error:
         store.settle_operating_record(prepared["revision"], "native_reconciliation", native_id, "abandoned", "x", superseded_by=native_id)
     assert error.value.code == "invalid_settlement"
+
+
+def _approved_workspace_import(tmp_path):
+    store = OperatingStore(tmp_path / "merlin.sqlite3")
+    arguments = workspace_import_arguments()
+    arguments["destination_snapshot"]["projects"][0]["name"] = "Example Project"
+    arguments["proposal"]["projects"][0]["name"] = "Example Project"
+    prepared = store.prepare_workspace_import(0, **arguments)
+    workspace_id = prepared["workspace_import"]["id"]
+    approved = store.begin_workspace_import_apply(
+        prepared["revision"], workspace_id, arguments["destination_snapshot"]
+    )
+    return store, arguments, workspace_id, approved
+
+
+def _workspace_result(observed_at):
+    read_back = workspace_import_read_back()
+    read_back["observed_at"] = observed_at
+    read_back["projects"][0]["name"] = "Example Project"
+    return read_back
+
+
+def _workspace_before_state(observed_at):
+    return {**_workspace_result(observed_at), "projects": _workspace_result(observed_at)["projects"][:1], "issues": []}
+
+
+def _abandon_workspace(store, revision, workspace_id, read_back=None):
+    return store.settle_operating_record(
+        revision, "workspace_import", workspace_id, "abandoned", "No longer wanted.", provider_read_back=read_back
+    )
+
+
+def test_approved_workspace_import_reaches_abandoned_only_through_read_back_evidence(tmp_path):
+    store, _, workspace_id, approved = _approved_workspace_import(tmp_path)
+    proof = _workspace_before_state("2026-08-07T01:55:00Z")
+    for evidence, code in [(None, "invalid_transition"), (proof, "invalid_settlement")]:
+        with pytest.raises(OperatingError) as rejected:
+            _abandon_workspace(store, approved["revision"], workspace_id, evidence)
+        assert rejected.value.code == code
+    assert store.read_compact()["workspace_imports"][0]["status"] == "approved"
+
+    unknown = store.reconcile_workspace_import(
+        approved["revision"], workspace_id, _workspace_before_state("2026-08-07T01:50:00Z")
+    )
+    assert store.read_compact()["workspace_imports"][0]["status"] == "unknown"
+    settled = _abandon_workspace(store, unknown["revision"], workspace_id, proof)
+
+    record = settled["workspace_import"]
+    assert record["status"] == "abandoned"
+    assert record["settlement"]["prior_status"] == "unknown"
+    assert record["settlement"]["evidence"] == [
+        {"classification": "before", "read_back": {**proof, "observed_at": "2026-08-07T01:55:00+00:00"}}
+    ]
+    assert store.read_compact()["workspace_imports"] == []
+
+
+@pytest.mark.parametrize(
+    "change, code",
+    [
+        (None, "observation_required"),
+        ({"observed_at": "2026-08-07T01:50:00Z"}, "stale_read_back"),
+        ({"error": "Linear read failed."}, "observation_inconclusive"),
+        ({"projects": []}, "observation_inconclusive"),
+        ({"projects": _workspace_result("2026-08-07T01:55:00Z")["projects"]}, "observation_inconclusive"),
+        ({"issues": _workspace_result("2026-08-07T01:55:00Z")["issues"][:1]}, "observation_inconclusive"),
+        (_workspace_result("2026-08-07T01:55:00Z"), "record_as_applied"),
+        ({"issue": None}, "invalid_workspace_read_back"),
+    ],
+    ids=[
+        "missing", "stale", "failed", "reused_project_missing", "project_landed", "issue_landed", "all_landed",
+        "wrong_shape",
+    ],
+)
+def test_unknown_workspace_import_stays_unknown_without_exact_before_state(tmp_path, change, code):
+    store, _, workspace_id, approved = _approved_workspace_import(tmp_path)
+    failed_read = {"observed_at": "2026-08-07T01:50:00Z", "projects": [], "issues": [], "error": "timeout"}
+    unknown = store.reconcile_workspace_import(approved["revision"], workspace_id, failed_read)
+    read_back = None if change is None else {**_workspace_before_state("2026-08-07T01:55:00Z"), **change}
+
+    with pytest.raises(OperatingError) as rejected:
+        _abandon_workspace(store, unknown["revision"], workspace_id, read_back)
+
+    assert rejected.value.code == code
+    assert store.read_compact()["workspace_imports"][0]["status"] == "unknown"
+
+
+def test_prepared_change_settlement_rejects_a_read_older_than_its_approval(tmp_path):
+    store, arguments = prepared_store(tmp_path)
+    prepared = store.prepare_context_promotion(0, **arguments)
+    preview_id = prepared["preview"]["id"]
+    approved = store.begin_context_promotion_apply(prepared["revision"], preview_id, empty_linear_snapshot())
+    before_approval = {"observed_at": "2026-08-06T20:00:00Z", "project": None, "issue": None, "error": None}
+    unknown = store.reconcile_context_promotion(approved["revision"], preview_id, before_approval)
+
+    with pytest.raises(OperatingError) as rejected:
+        store.settle_operating_record(
+            unknown["revision"], "prepared_change", preview_id, "abandoned", "Never landed.",
+            provider_read_back={**before_approval, "observed_at": "2026-08-06T20:30:00Z"},
+        )
+
+    assert rejected.value.code == "stale_read_back"
+    assert store.read_compact()["previews"][0]["status"] == "unknown"
