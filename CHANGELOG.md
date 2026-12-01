@@ -27,6 +27,12 @@ dated version section and use them as the source for the GitHub release note.
   upgrading saves schema 5 and takes no automatic snapshot, so run the state
   CLI's `backup` command before upgrading. To go back, restore that pre-upgrade
   snapshot before starting 0.21.0.
+- Capturing work from the current conversation, a Slack message, or a meeting
+  transcript now has a defined route. Merlin saves the relevant excerpt to a
+  private file in the `<state-directory>-captures` folder (`~/.merlin-captures`
+  by default), records that file as a `direct_file` source, and keeps the excerpt
+  out of Merlin state. You can delete the file once the record is applied or
+  settled. Codex tasks still need no file.
 
 ### Changed
 
