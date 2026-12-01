@@ -13,8 +13,8 @@ workflow guidance, not a tool permission boundary or a measured savings claim.
 2. Prefer delegation when the remaining source reads form independent batches
    whose results can be checked. Use at most two source workers per Refresh.
    Usually one reads the shortlisted Linear issues and relevant comments, while
-   the other checks the configured sources among Calendar, Gmail, and Slack
-   within the current-work window. Never assign a source that Refresh does not
+   the other checks the configured sources among Calendar, Gmail, and Slack,
+   if any, within the current-work window. Never assign a source that Refresh does not
    require.
    With no primary work system, one communications worker is usually enough.
    Batch independent native tool calls within each assignment.
