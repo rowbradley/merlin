@@ -4,3 +4,12 @@ __pycache__/
 build/
 dist/
 .worktrees/
+cope/
+.interloop/
+runs/
+.venv/
+.pytest_cache/
+uv.lock
+*.sqlite3*
+.env*
+.claude/settings.local.json
