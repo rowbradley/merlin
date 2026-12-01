@@ -219,13 +219,16 @@ the local record obsolete. Third-state settlement is local only, preserves
 prior applied receipts, and never writes to the provider.
 
 `scope: "full"` is the explicit presentation path for an opened brief, today's
-pull, or a foreground Refresh. One server read returns every unresolved current
-and backlog summary once, plus bounded project and affected-object context from
+pull, or a foreground Refresh. One server read returns the unresolved current
+and backlog summaries once, plus bounded project and affected-object context from
 the exact local records. It does not return brief `material_facts`, source
 references, source or artifact locators, provider bodies, manifests, or
 before/after values. Missing or invalid URLs are omitted; only observed
-destination/provider URLs are eligible. The read fails closed instead of truncating records
-when it exceeds 24 unresolved records or 25,000 serialized characters. Default,
+destination/provider URLs are eligible. Above 24 unresolved records or 25,000
+serialized characters the read is shortened: every current item is listed, full
+context goes to the first records that fit, the rest appear as one line each,
+and backlog records that still do not fit are counted and left to the backlog
+read. Default,
 Refresh, backlog, item, and exact operating reads keep their existing contracts.
 
 Run the read-only adoption gate against an explicit database before broadening

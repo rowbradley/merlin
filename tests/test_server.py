@@ -1723,7 +1723,9 @@ async def test_read_merlin_full_scope_lists_every_current_item_among_a_hundred_r
     assert projection["backlog_count"] == 60
     assert len(current) == 40
     assert projection["attention_overflow_count"] == 0
-    assert 0 < projection["backlog_overflow_count"] < 60
+    assert projection["backlog_overflow_count"] > 0
+    assert "full_brief_context" in current[0]
+    assert full.content[0].text.startswith("Read shortened Merlin brief")
     assert len(entries) == 100 - projection["backlog_overflow_count"]
     assert len({item["record_id"] for item in entries}) == len(entries)
     assert projection["full_brief_complete"] is False

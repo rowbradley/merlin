@@ -1252,13 +1252,18 @@ def _full_brief_projection(
         size = len(json.dumps(full_projection, sort_keys=True, separators=(",", ":")))
         return size <= FULL_BRIEF_RESPONSE_LIMIT
 
+    # Every current item is listed before anything else is spent. Full context then goes to records in
+    # presented order, and what remains lists the rest by one line, so backlog is the first to be left out.
     total = len(ordered)
+    listed_floor = _largest_fitting(len(current), lambda count: fits(compose(0, count)))
     full_count = _largest_fitting(
-        min(total, FULL_BRIEF_RECORD_LIMIT), lambda count: fits(compose(count, total))
+        min(total, FULL_BRIEF_RECORD_LIMIT),
+        lambda count: fits(compose(count, max(count, listed_floor))),
     )
-    listed_count = total
-    if full_count == 0 and not fits(compose(0, total)):
-        listed_count = _largest_fitting(total, lambda count: fits(compose(0, count)))
+    listed_floor = max(listed_floor, full_count)
+    listed_count = _largest_fitting(
+        total, lambda count: count <= listed_floor or fits(compose(full_count, count))
+    )
     return compose(full_count, listed_count)
 
 
@@ -1363,6 +1368,9 @@ def read_merlin(
         f"Read Merlin item at revision {projection['revision']}."
         if scope == "item"
         else f"Read complete Merlin brief at revision {projection['revision']}."
+        if scope == "full" and projection["full_brief_complete"]
+        else f"Read shortened Merlin brief at revision {projection['revision']}: "
+        f"{projection['full_brief_shortened_count']} records lack full context."
         if scope == "full"
         else f"Read Merlin attention backlog at revision {projection['revision']}."
         if scope == "backlog"

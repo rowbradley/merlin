@@ -40,8 +40,9 @@ dated version section and use them as the source for the GitHub release note.
 - The full brief no longer stops with `full_brief_too_large` above 24 records or
   25,000 characters. It keeps full context for the first records in presented
   order, with approved and unknown records first and current items before
-  backlog, and lists the rest by kind, id, title and status. When even one-line
-  entries do not fit, backlog records are left out first. `full_brief_complete`
+  backlog, and lists the rest by kind, id, title and status. Every current item
+  is listed before full context is given out, so backlog records are the first
+  to be left out and counted when the response runs out of room. `full_brief_complete`
   is `false` whenever any record lacks full context, and
   `full_brief_shortened_count` counts the shortened and left-out records. The
   skill names the `brief` and `backlog` reads that return the rest.
