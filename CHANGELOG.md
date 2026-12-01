@@ -20,6 +20,7 @@ dated version section and use them as the source for the GitHub release note.
 
 ### Fixed
 
+<<<<<<< HEAD
 - Refreshes no longer fail with `subject_memory_full` after about 100 completed,
   dismissed or previously snoozed subjects. At its limit, after unprotected
   history, Merlin forgets subjects with an expired snooze, then completed or
@@ -38,6 +39,19 @@ dated version section and use them as the source for the GitHub release note.
   reading it.
 - `commit_refresh` rejects duplicate items with `duplicate_item`, and rejects an
   `attempted_at` more than five minutes in the future with `invalid_time`.
+=======
+- Snapshots at database schema 1, including the automatic snapshot taken before
+  the upgrade to schema 2, can now be restored. Merlin migrates and validates a
+  private temporary copy before it replaces live state, so a failed migration
+  leaves the live database and the selected snapshot unchanged.
+- Restoring a snapshot from a newer database schema now reports
+  `snapshot_schema_newer` instead of a metadata or unreadable-database error. A
+  snapshot at a supported schema is accepted even when a newer Merlin release
+  created it before migrating.
+- When Merlin cannot create or secure the backup directory, it now returns
+  `backup_directory_unavailable` and names the directory instead of reporting
+  an internal error. A pending migration does not start.
+>>>>>>> origin/main
 
 ## 0.21.0 - 2026-10-08
 
