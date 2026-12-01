@@ -4,6 +4,7 @@ import sqlite3
 
 import pytest
 
+from merlin_server.schema import empty_state
 from merlin_server.store import MerlinError, MerlinStore
 
 
@@ -211,7 +212,7 @@ def test_changing_refresh_sources_waits_for_a_new_refresh_before_all_clear(tmp_p
     assert widened["all_clear"] is False
 
 
-def test_unset_refresh_sources_require_all_three(tmp_path) -> None:
+def test_version_four_state_migrates_and_still_requires_all_three(tmp_path) -> None:
     merlin = store(tmp_path)
     legacy = {
         "schema_version": 4,
@@ -237,8 +238,12 @@ def test_unset_refresh_sources_require_all_three(tmp_path) -> None:
         refreshed = merlin.commit_refresh(revision, "success", NOW, complete_coverage(), items=[])
         assert refreshed["all_clear"] is True
 
+    assert merlin.read(now=NOW)["user_config"] == {**legacy["user_config"], "refresh_sources": None}
     requires_all_three(0)
-    assert merlin.read(now=NOW)["user_config"] == legacy["user_config"]
+    with sqlite3.connect(merlin.database_path) as connection:
+        payload = json.loads(connection.execute("SELECT payload FROM merlin_state").fetchone()[0])
+    assert payload["schema_version"] == 5
+    assert payload["user_config"] == {**legacy["user_config"], "refresh_sources": None}
 
     merlin.set_user_config(1, refresh_sources=["calendar"])
     cleared = merlin.set_user_config(2, refresh_sources=None)
@@ -246,18 +251,52 @@ def test_unset_refresh_sources_require_all_three(tmp_path) -> None:
     requires_all_three(3)
 
 
+def test_linear_alone_is_enough_for_a_refresh_and_all_clear(tmp_path) -> None:
+    merlin = store(tmp_path)
+    configured = merlin.set_user_config(0, primary_work_system="linear", refresh_sources=[])
+    assert configured["user_config"]["refresh_sources"] == []
+
+    for incomplete in ({}, coverage_for("linear", "calendar")):
+        with pytest.raises(MerlinError) as error:
+            merlin.commit_refresh(1, "success", NOW, incomplete, items=[])
+        assert error.value.code == "incomplete_coverage"
+
+    refreshed = merlin.commit_refresh(1, "success", NOW, coverage_for("linear"), items=[])
+    assert refreshed["all_clear"] is True
+
+
+@pytest.mark.parametrize("primary_work_system", ["none", None])
+def test_user_config_rejects_either_change_that_leaves_no_refresh_source(tmp_path, primary_work_system) -> None:
+    merlin = store(tmp_path)
+    merlin.set_user_config(0, primary_work_system=primary_work_system)
+
+    with pytest.raises(MerlinError) as emptied:
+        merlin.set_user_config(1, refresh_sources=[])
+    assert emptied.value.code == "no_refresh_sources"
+
+    linear_only = merlin.set_user_config(1, primary_work_system="linear", refresh_sources=[])
+    with pytest.raises(MerlinError) as switched:
+        merlin.set_user_config(2, primary_work_system=primary_work_system)
+    assert switched.value.code == "no_refresh_sources"
+    assert merlin.read(now=NOW)["user_config"] == linear_only["user_config"]
+
+    both = merlin.set_user_config(
+        2, primary_work_system=primary_work_system, refresh_sources=["calendar"]
+    )
+    assert both["user_config"]["refresh_sources"] == ["calendar"]
+
+
 @pytest.mark.parametrize("primary_work_system", ["linear", "none"])
 @pytest.mark.parametrize(
     ("refresh_sources", "message"),
     [
-        ([], "refresh_sources must include at least one of calendar, gmail, slack"),
         (["calendar", "notion"], "refresh_sources may contain only calendar, gmail, slack"),
         (["linear"], "refresh_sources may contain only calendar, gmail, slack"),
         (["calendar", {}], "refresh_sources may contain only calendar, gmail, slack"),
         (["calendar", "calendar"], "refresh_sources must not repeat a source"),
         ("calendar", "refresh_sources must be a list or null"),
     ],
-    ids=["empty", "unknown", "linear", "non_text", "duplicate", "not_a_list"],
+    ids=["unknown", "linear", "non_text", "duplicate", "not_a_list"],
 )
 def test_user_config_rejects_invalid_refresh_sources(
     tmp_path, primary_work_system, refresh_sources, message
@@ -682,6 +721,12 @@ def test_eviction_takes_expired_snoozes_then_completed_items_then_working_record
     [
         {"schema_version": 1, "brief": None, "latest_attempt": None, "subjects": []},
         {"schema_version": 1, "brief": {}, "latest_attempt": None, "subjects": {}},
+        {"schema_version": 3, "brief": None, "latest_attempt": None, "subjects": {}},
+        {"schema_version": 4, "brief": None, "latest_attempt": None, "subjects": {}},
+        {**empty_state(), "user_config": {**empty_state()["user_config"], "refresh_sources": []}},
+        {**empty_state(), "schema_version": 5, "user_config": {
+            "canonical_meeting_content_source": None, "primary_work_system": None, "backup": None,
+        }},
     ],
 )
 def test_semantically_malformed_persisted_state_is_reported_as_unreadable(tmp_path, corrupt_state) -> None:
@@ -735,19 +780,21 @@ def test_version_one_state_upgrades_on_read_and_persists_on_next_write(tmp_path)
         "canonical_meeting_content_source": None,
         "primary_work_system": None,
         "backup": None,
+        "refresh_sources": None,
     }
     assert projection["backup_status"]["reason"] == "not_configured"
 
     merlin.mark_key_documents_prompted(4)
     with sqlite3.connect(merlin.database_path) as connection:
         payload = json.loads(connection.execute("SELECT payload FROM merlin_state WHERE singleton = 1").fetchone()[0])
-    assert payload["schema_version"] == 4
+    assert payload["schema_version"] == 5
     assert payload["key_documents"] == []
     assert isinstance(payload["key_documents_prompted_at"], str)
     assert payload["user_config"] == {
         "canonical_meeting_content_source": None,
         "primary_work_system": None,
         "backup": None,
+        "refresh_sources": None,
     }
     assert payload["backup_receipt"] is None
 
@@ -772,16 +819,18 @@ def test_version_two_state_without_user_config_reads_with_the_default_and_persis
         "canonical_meeting_content_source": None,
         "primary_work_system": None,
         "backup": None,
+        "refresh_sources": None,
     }
 
     merlin.set_user_config(4, "granola")
     with sqlite3.connect(merlin.database_path) as connection:
         payload = json.loads(connection.execute("SELECT payload FROM merlin_state WHERE singleton = 1").fetchone()[0])
-    assert payload["schema_version"] == 4
+    assert payload["schema_version"] == 5
     assert payload["user_config"] == {
         "canonical_meeting_content_source": "granola",
         "primary_work_system": None,
         "backup": None,
+        "refresh_sources": None,
     }
 
 
@@ -811,6 +860,7 @@ def test_version_three_state_adds_an_unset_primary_work_system(tmp_path) -> None
         "canonical_meeting_content_source": "zoom",
         "primary_work_system": None,
         "backup": None,
+        "refresh_sources": None,
     }
 
     merlin.set_user_config(2, primary_work_system="linear")
@@ -820,7 +870,7 @@ def test_version_three_state_adds_an_unset_primary_work_system(tmp_path) -> None
                 "SELECT payload FROM merlin_state WHERE singleton = 1"
             ).fetchone()[0]
         )
-    assert payload["schema_version"] == 4
+    assert payload["schema_version"] == 5
     assert payload["user_config"]["primary_work_system"] == "linear"
 
 
@@ -834,6 +884,7 @@ def test_user_config_persists_a_per_instance_canonical_meeting_source(tmp_path) 
         "canonical_meeting_content_source": "granola",
         "primary_work_system": None,
         "backup": None,
+        "refresh_sources": None,
     }
     assert MerlinStore(merlin.database_path).read(now=NOW)["user_config"] == configured["user_config"]
 
@@ -842,6 +893,7 @@ def test_user_config_persists_a_per_instance_canonical_meeting_source(tmp_path) 
         "canonical_meeting_content_source": None,
         "primary_work_system": None,
         "backup": None,
+        "refresh_sources": None,
     }
 
 

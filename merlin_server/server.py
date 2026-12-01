@@ -247,7 +247,6 @@ TOOLS = [
                         {
                             "type": "array",
                             "items": {"type": "string", "enum": list(SELECTABLE_REFRESH_SOURCES)},
-                            "minItems": 1,
                             "uniqueItems": True,
                         },
                         {"type": "null"},

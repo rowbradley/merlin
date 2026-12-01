@@ -2557,6 +2557,7 @@ async def test_user_config_round_trips_through_the_server_and_every_read_scope(t
             "canonical_meeting_content_source": "granola",
             "primary_work_system": "linear",
             "backup": backup,
+            "refresh_sources": None,
         }
         assert configured.structuredContent["backup_status"]["due"] is True
         assert configured.structuredContent["maintenance_actions"] == ["backup"]
@@ -2586,6 +2587,7 @@ async def test_user_config_round_trips_through_the_server_and_every_read_scope(t
                 "canonical_meeting_content_source": "granola",
                 "primary_work_system": "linear",
                 "backup": backup,
+                "refresh_sources": None,
             }
             assert read.structuredContent["backup_status"]["reason"] == "current"
 
@@ -2606,7 +2608,6 @@ async def test_refresh_sources_round_trip_through_the_server_and_every_read_scop
                 {
                     "type": "array",
                     "items": {"type": "string", "enum": ["calendar", "gmail", "slack"]},
-                    "minItems": 1,
                     "uniqueItems": True,
                 },
                 {"type": "null"},
@@ -2623,7 +2624,7 @@ async def test_refresh_sources_round_trip_through_the_server_and_every_read_scop
             "set_user_config", {"base_revision": 1, "refresh_sources": []}
         )
         assert empty.isError is True
-        assert empty.structuredContent["error"]["code"] == "invalid_user_config"
+        assert empty.structuredContent["error"]["code"] == "no_refresh_sources"
 
         committed = await session.call_tool(
             "commit_refresh",

@@ -10,7 +10,7 @@ import re
 from urllib.parse import urlparse
 
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 SELECTABLE_REFRESH_SOURCES = ("calendar", "gmail", "slack")
 PRIMARY_WORK_SYSTEMS = ("linear", "none")
 KNOWN_REFRESH_SOURCES = ("linear", *SELECTABLE_REFRESH_SOURCES)
@@ -89,6 +89,7 @@ def empty_state() -> dict:
             "canonical_meeting_content_source": None,
             "primary_work_system": None,
             "backup": None,
+            "refresh_sources": None,
         },
         "backup_receipt": None,
     }
@@ -102,6 +103,7 @@ def decode_state(payload: str) -> dict:
             1,
             2,
             3,
+            4,
             SCHEMA_VERSION,
         }:
             raise ValueError("unsupported state schema")
@@ -132,10 +134,19 @@ def decode_state(payload: str) -> dict:
         if state["schema_version"] == 3:
             state = {
                 **state,
-                "schema_version": SCHEMA_VERSION,
+                "schema_version": 4,
                 "user_config": {
                     **state["user_config"],
                     "primary_work_system": None,
+                },
+            }
+        if state["schema_version"] == 4:
+            state = {
+                **state,
+                "schema_version": SCHEMA_VERSION,
+                "user_config": {
+                    **state["user_config"],
+                    "refresh_sources": None,
                 },
             }
         for field in ("key_documents", "key_documents_prompted_at"):
@@ -148,7 +159,7 @@ def decode_state(payload: str) -> dict:
                     entry.setdefault("last_error", None)
         validate_state_shape(state)
         return state
-    except (TypeError, ValueError, json.JSONDecodeError) as error:
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
         raise MerlinError("state_unreadable", "stored Merlin state cannot be read") from error
 
 
@@ -219,10 +230,11 @@ def validate_state_shape(state: dict) -> None:
 
 
 def validate_user_config(user_config: object) -> None:
-    if not isinstance(user_config, dict) or set(user_config) - {"refresh_sources"} != {
+    if not isinstance(user_config, dict) or set(user_config) != {
         "canonical_meeting_content_source",
         "primary_work_system",
         "backup",
+        "refresh_sources",
     }:
         raise ValueError("user_config has an invalid shape")
     source = user_config["canonical_meeting_content_source"]
@@ -231,7 +243,9 @@ def validate_user_config(user_config: object) -> None:
     primary_work_system = user_config["primary_work_system"]
     if primary_work_system is not None and primary_work_system not in PRIMARY_WORK_SYSTEMS:
         raise ValueError("primary_work_system is unsupported")
-    validate_refresh_sources(user_config.get("refresh_sources"))
+    validate_refresh_sources(user_config["refresh_sources"])
+    if not required_refresh_sources(user_config):
+        raise ValueError("at least one refresh source is required")
     validate_backup_config(user_config["backup"])
 
 
@@ -241,8 +255,6 @@ def validate_refresh_sources(refresh_sources: object) -> None:
     selectable = ", ".join(SELECTABLE_REFRESH_SOURCES)
     if not isinstance(refresh_sources, list):
         raise ValueError("refresh_sources must be a list or null")
-    if not refresh_sources:
-        raise ValueError(f"refresh_sources must include at least one of {selectable}")
     if any(source not in SELECTABLE_REFRESH_SOURCES for source in refresh_sources):
         raise ValueError(f"refresh_sources may contain only {selectable}")
     if len(set(refresh_sources)) != len(refresh_sources):
@@ -438,8 +450,8 @@ def _validate_concise_records(records, limits, max_count, max_serialized, code, 
 
 
 def required_refresh_sources(user_config: dict) -> tuple[str, ...]:
-    """Return the sources a refresh must cover; absent or null refresh_sources means all three."""
-    configured = user_config.get("refresh_sources")
+    """Return the sources a refresh must cover; null refresh_sources means all three."""
+    configured = user_config["refresh_sources"]
     if configured is None:
         configured = SELECTABLE_REFRESH_SOURCES
     if user_config["primary_work_system"] == "linear":

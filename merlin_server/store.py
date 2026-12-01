@@ -16,7 +16,7 @@ from .schema import (
     CANONICAL_MEETING_CONTENT_SOURCES, MAX_CONTEXT, MAX_DECISION, MAX_ITEMS, MAX_KEY_DOCUMENT_ERROR, MAX_KEY_DOCUMENTS,
     MAX_NEXT_ACTION, MAX_SUBJECTS, MerlinError, decode_state, derive_item, derive_prepared_context,
     PRIMARY_WORK_SYSTEMS, derive_key_document, empty_state, project_state, timestamp,
-    validate_backup_config, validate_backup_receipt, validate_coverage,
+    required_refresh_sources, validate_backup_config, validate_backup_receipt, validate_coverage,
     validate_refresh_errors, validate_refresh_sources, validate_source_refs,
 )
 
@@ -329,6 +329,12 @@ class MerlinStore:
                 payload["user_config"]["backup"] = deepcopy(backup)
             if refresh_sources is not _UNSET:
                 payload["user_config"]["refresh_sources"] = deepcopy(refresh_sources)
+            if not required_refresh_sources(payload["user_config"]):
+                raise MerlinError(
+                    "no_refresh_sources",
+                    "refresh needs at least one source: include calendar, gmail, or slack in "
+                    "refresh_sources, or set primary_work_system to linear",
+                )
 
         return self._write(base_revision, update, now)
 
