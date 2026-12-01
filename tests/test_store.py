@@ -363,6 +363,102 @@ def test_refreshing_an_active_subject_prevents_its_memory_from_being_pruned(tmp_
     assert [item["subject_key"] for item in result["visible_items"]] == ["gmail:thread:new"]
 
 
+def set_store_clock(monkeypatch, moment: datetime) -> None:
+    class StoreClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return moment
+
+    monkeypatch.setattr("merlin_server.store.datetime", StoreClock)
+
+
+def test_completing_items_across_many_refreshes_never_fills_subject_memory(tmp_path) -> None:
+    merlin = store(tmp_path)
+    started = datetime.now(timezone.utc) - timedelta(days=1)
+    revision = 0
+    for batch in range(50):
+        refreshed = merlin.commit_refresh(
+            revision,
+            "success",
+            started + timedelta(minutes=batch),
+            complete_coverage(),
+            items=[candidate(subject=f"linear:issue:{batch * 3 + offset}") for offset in range(3)],
+        )
+        revision = refreshed["revision"]
+        for item in refreshed["visible_items"]:
+            revision = merlin.set_item_state(revision, item["item_id"], "done")["revision"]
+
+    assert merlin.read_preparation("linear:issue:149")["has_prior_disposition"] is True
+    assert merlin.read_preparation("linear:issue:50")["has_prior_disposition"] is True
+    assert merlin.read_preparation("linear:issue:49")["has_prior_disposition"] is False
+
+
+def test_a_still_snoozed_subject_survives_eviction(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr("merlin_server.store.MAX_SUBJECTS", 2)
+    merlin = store(tmp_path)
+    now = datetime.now(timezone.utc)
+    snoozed = candidate(subject="linear:issue:snoozed")
+    first = merlin.commit_refresh(
+        0, "success", now, complete_coverage(), items=[snoozed, candidate(subject="linear:issue:done")]
+    )
+    merlin.set_item_state(1, first["visible_items"][0]["item_id"], "later", later_until=now + timedelta(minutes=2))
+    merlin.set_item_state(2, first["visible_items"][1]["item_id"], "done")
+
+    # A model-supplied refresh time past the snooze must not expire it.
+    merlin.commit_refresh(
+        3, "success", now + timedelta(minutes=4), complete_coverage(), items=[candidate(subject="linear:issue:new")]
+    )
+
+    assert merlin.read_preparation("linear:issue:done")["has_prior_disposition"] is False
+    restored = merlin.commit_refresh(4, "success", now, complete_coverage(), items=[snoozed])
+    assert restored["visible_items"] == []
+
+
+def test_eviction_takes_expired_snoozes_then_completed_items_then_working_records(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr("merlin_server.store.MAX_SUBJECTS", 4)
+    merlin = store(tmp_path)
+    start = datetime.now(timezone.utc) - timedelta(hours=3)
+    keys = [f"linear:issue:{name}" for name in ("recorded", "done", "expired", "snoozed")]
+    first = merlin.commit_refresh(
+        0, "success", start, complete_coverage(), items=[candidate(subject=key) for key in keys]
+    )
+    recorded, done, expired, snoozed = (item["item_id"] for item in first["visible_items"])
+    # Ages run opposite to the eviction order, so only the order can explain the result.
+    set_store_clock(monkeypatch, start + timedelta(minutes=1))
+    merlin.save_working_record(1, recorded, "context", "decision", "next", [])
+    set_store_clock(monkeypatch, start + timedelta(minutes=2))
+    merlin.set_item_state(2, done, "done")
+    set_store_clock(monkeypatch, start + timedelta(minutes=3))
+    merlin.set_item_state(3, expired, "later", later_until=start + timedelta(hours=1))
+    merlin.set_item_state(4, snoozed, "later", later_until=start + timedelta(days=1))
+    set_store_clock(monkeypatch, start + timedelta(hours=2))
+
+    def remembered() -> list[str]:
+        records = {key: merlin.read_preparation(key) for key in keys}
+        return [
+            key.rsplit(":", 1)[1]
+            for key, record in records.items()
+            if record["working_record"] or record["has_prior_disposition"] or record["later_until"]
+        ]
+
+    def refresh_with_new_items(revision: int, count: int) -> dict:
+        items = [candidate(subject=f"linear:issue:new-{index}") for index in range(count)]
+        return merlin.commit_refresh(
+            revision, "success", start + timedelta(hours=2), complete_coverage(), items=items
+        )
+
+    refresh_with_new_items(5, 1)
+    assert remembered() == ["recorded", "done", "snoozed"]
+    refresh_with_new_items(6, 2)
+    assert remembered() == ["recorded", "snoozed"]
+    refresh_with_new_items(7, 3)
+    assert remembered() == ["snoozed"]
+    with pytest.raises(MerlinError) as full:
+        refresh_with_new_items(8, 4)
+    assert full.value.code == "subject_memory_full"
+    assert remembered() == ["snoozed"]
+
+
 @pytest.mark.parametrize(
     "corrupt_state",
     [
