@@ -620,7 +620,8 @@ _SETTLE_OPERATING_RECORD_SCHEMA = {
                         {"operation_id": _string_schema(_MAX_KEY), "read_back": _NATIVE_READ_BACK_SCHEMA}
                     ),
                     "description": (
-                        "Required for an unknown native reconciliation: one fresh read-back per unresolved operation. "
+                        "Required for an approved or unknown native reconciliation: one fresh read-back per operation "
+                        "that is not applied. "
                         "Abandoned requires the approved before-state; superseded requires at least one newer third state."
                     ),
                 },
@@ -2206,14 +2207,15 @@ class OperatingStore:
                     )
                 elif prior_status == "prepared":
                     pass
-                elif record_kind == "native_reconciliation" and prior_status == "approved":
-                    if any(result["outcome"] != "pending" for result in record["application"]["operations"]):
+                elif record_kind == "native_reconciliation" and prior_status in {"approved", "unknown"}:
+                    if prior_status == "approved" and any(
+                        result["outcome"] != "pending" for result in record["application"]["operations"]
+                    ):
                         raise OperatingError(
                             "invalid_transition",
                             "an approved native reconciliation with a recorded receipt cannot be abandoned; record or resolve its operations",
                             current_revision=revision,
                         )
-                elif record_kind == "native_reconciliation" and prior_status == "unknown":
                     evidence = self._prove_native_write_did_not_land(
                         record, clean_observations, revision
                     )
@@ -2292,7 +2294,8 @@ class OperatingStore:
             for observation in record["application"]["target_observations"]
         }
         supplied = {observation["operation_id"]: observation["read_back"] for observation in observations}
-        unresolved = [operation_id for operation_id, result in results.items() if result["outcome"] in {"unknown", "skipped"}]
+        # A pending operation may have been sent before a crash, so it needs proof too.
+        unresolved = [operation_id for operation_id, result in results.items() if result["outcome"] != "applied"]
         if not unresolved:
             raise OperatingError(
                 "observation_required",
@@ -2303,7 +2306,7 @@ class OperatingStore:
         if missing:
             raise OperatingError(
                 "observation_required",
-                "an unknown native reconciliation needs a fresh read-back for every unresolved operation: " + ", ".join(missing),
+                f"an {record['status']} native reconciliation needs a fresh read-back for every operation that is not applied: " + ", ".join(missing),
                 current_revision=revision,
             )
         evidence = []

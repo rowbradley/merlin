@@ -3202,9 +3202,27 @@ def test_approved_native_reconciliation_abandons_only_before_any_receipt(tmp_pat
     native_id = prepared["native_reconciliation"]["id"]
     approved = _approve(store, arguments, prepared)
 
-    settled = store.settle_operating_record(approved["revision"], "native_reconciliation", native_id, "abandoned", "Decided not to check out.")
+    with pytest.raises(OperatingError) as no_proof:
+        store.settle_operating_record(approved["revision"], "native_reconciliation", native_id, "abandoned", "Decided not to check out.")
+    assert no_proof.value.code == "observation_required"
+
+    proof = {"operation_id": "linear-eng-38-checkout", "read_back": {"observed_at": "2026-08-07T15:05:00Z", "observed_target_id": "ENG-38", "values": {"labels": ["Improvement"]}, "error": None}}
+    with pytest.raises(OperatingError) as not_newer_than_approval:
+        store.settle_operating_record(approved["revision"], "native_reconciliation", native_id, "abandoned", "Decided not to check out.", observations=[proof])
+    assert not_newer_than_approval.value.code == "stale_read_back"
+
+    proof["read_back"]["observed_at"] = "2026-08-07T15:20:00Z"
+    landed = deepcopy(proof)
+    landed["read_back"]["values"] = {"labels": ["Improvement", "Checked out"]}
+    with pytest.raises(OperatingError) as should_record:
+        store.settle_operating_record(approved["revision"], "native_reconciliation", native_id, "abandoned", "Decided not to check out.", observations=[landed])
+    assert should_record.value.code == "record_as_applied"
+    assert store.read_compact()["native_reconciliations"][0]["status"] == "approved"
+
+    settled = store.settle_operating_record(approved["revision"], "native_reconciliation", native_id, "abandoned", "Decided not to check out.", observations=[proof])
     assert settled["native_reconciliation"]["status"] == "abandoned"
     assert settled["native_reconciliation"]["settlement"]["prior_status"] == "approved"
+    assert settled["native_reconciliation"]["settlement"]["evidence"][0]["operation_id"] == "linear-eng-38-checkout"
 
     store2, arguments2, prepared2 = _prepared_native(tmp_path / "second")
     native_id2 = prepared2["native_reconciliation"]["id"]
@@ -3594,3 +3612,44 @@ def test_a_record_cannot_supersede_itself(tmp_path):
     with pytest.raises(OperatingError) as error:
         store.settle_operating_record(prepared["revision"], "native_reconciliation", native_id, "abandoned", "x", superseded_by=native_id)
     assert error.value.code == "invalid_settlement"
+
+
+def _native_before_state(operation, observed_at="2026-08-07T15:20:00Z"):
+    return {
+        "operation_id": operation["id"],
+        "read_back": {
+            "observed_at": observed_at,
+            "observed_target_id": operation["target"]["id"],
+            "values": deepcopy(operation["before"]),
+            "error": None,
+        },
+    }
+
+
+def test_unknown_native_reconciliation_needs_proof_for_pending_operations_too(tmp_path):
+    store = OperatingStore(tmp_path / "merlin.sqlite3")
+    arguments = checkout_reconciliation_arguments()
+    first = arguments["operations"][0]
+    target = {"id": "ENG-40", "url": "https://linear.app/example-team/issue/ENG-40/example-issue"}
+    independent = {**deepcopy(first), "id": "linear-eng-40-checkout", "target": target}
+    arguments["operations"].append(independent)
+    prepared = store.prepare_native_reconciliation(0, **arguments)
+    native_id = prepared["native_reconciliation"]["id"]
+    approved = _approve(store, arguments, prepared)
+    failed = {**native_operation_read_back(arguments, first["id"]), "error": "timeout"}
+    unknown = store.record_native_reconciliation_operation(approved["revision"], native_id, first["id"], failed)
+    outcomes = [entry["outcome"] for entry in unknown["native_reconciliation"]["application"]["operations"]]
+    assert outcomes == ["unknown", "pending"]
+    proofs = [_native_before_state(first), _native_before_state(independent)]
+
+    with pytest.raises(OperatingError) as missing:
+        store.settle_operating_record(
+            unknown["revision"], "native_reconciliation", native_id, "abandoned", "Old.", observations=proofs[:1]
+        )
+    assert missing.value.code == "observation_required"
+    assert independent["id"] in str(missing.value)
+
+    settled = store.settle_operating_record(
+        unknown["revision"], "native_reconciliation", native_id, "abandoned", "Old.", observations=proofs
+    )
+    assert len(settled["native_reconciliation"]["settlement"]["evidence"]) == 2
