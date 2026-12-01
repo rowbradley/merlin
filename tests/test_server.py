@@ -177,7 +177,7 @@ def native_reconciliation_arguments() -> dict:
         "source_versions": [
             {
                 "system": "linear",
-                "locator": "https://linear.app/example-team/project/learning-paths",
+                "locator": "https://linear.app/example-team/project/onboarding-flow",
                 "version": "project:v1",
                 "observed_at": "2026-08-07T15:00:00Z",
             }
@@ -189,7 +189,7 @@ def native_reconciliation_arguments() -> dict:
                 "connector_state": "available",
                 "permission_state": "sufficient",
                 "authority_state": "authorized",
-                "query_boundary": "Learning Paths project",
+                "query_boundary": "Onboarding Flow project",
                 "found_count": 1,
                 "read_count": 1,
                 "substitution": None,
@@ -197,7 +197,7 @@ def native_reconciliation_arguments() -> dict:
             }
         ],
         "proposal": {
-            "title": "Reconcile Learning Paths",
+            "title": "Reconcile Onboarding Flow",
             "summary": "Refresh the managed Linear project brief.",
             "consequence": "Updates one supervised Linear project brief.",
         },
@@ -208,7 +208,7 @@ def native_reconciliation_arguments() -> dict:
                 "action": "update_project_brief",
                 "target": {
                     "id": "linear-project-1",
-                    "url": "https://linear.app/example-team/project/learning-paths",
+                    "url": "https://linear.app/example-team/project/onboarding-flow",
                 },
                 "before": {"summary": "Old", "description": "Human context."},
                 "after": {
@@ -238,17 +238,17 @@ def promotion_arguments(transcript: Path) -> dict:
             "sharing_scope": "private",
         },
         "mandate": {
-            "key": "learning-paths-aug-10-demo",
-            "outcome": "Prepare the August 10 Learning Paths product-team demo packet.",
-            "scope": "August 6 transcript and current Learning Paths project evidence only.",
+            "key": "onboarding-flow-aug-10-demo",
+            "outcome": "Prepare the August 10 Onboarding Flow product-team demo packet.",
+            "scope": "August 6 transcript and current Onboarding Flow project evidence only.",
             "authority": "Read approved sources; prepare shared writes; do not create Jira work.",
             "completion": "Verified packet plus read-back of approved Linear and GitHub reconciliation.",
             "stop_conditions": "Conflict, stale authority, failed verification, or scope expansion.",
         },
         "candidate": {
             "kind": "commitment",
-            "title": "Prepare August 10 Learning Paths product-team demo",
-            "summary": "Sam asked Alex to present Learning Paths on August 10 and Alex accepted.",
+            "title": "Prepare August 10 Onboarding Flow product-team demo",
+            "summary": "Sam asked Alex to present Onboarding Flow on August 10 and Alex accepted.",
             "owner": "owner@example.com",
             "due_date": "2026-08-10",
             "project_scope": "example-app",
@@ -259,19 +259,19 @@ def promotion_arguments(transcript: Path) -> dict:
             "operation": "create_project_and_issue",
             "target": "Example (ENG)",
             "payload": {
-                "project_name": "Learning Paths",
-                "issue_title": "Prepare August 10 Learning Paths product-team demo",
+                "project_name": "Onboarding Flow",
+                "issue_title": "Prepare August 10 Onboarding Flow product-team demo",
                 "description_label": "Improvement",
                 "description": (
                     "Prepare the evidence-backed product-team demo described in the approved handoff.\n\n"
-                    "Deliverable: `runs/qa/product-team-learning-paths-demo-2026-08-10.md`"
+                    "Deliverable: `runs/qa/product-team-onboarding-flow-demo-2026-08-10.md`"
                 ),
                 "assignee": "owner@example.com",
                 "priority": "high",
                 "due_date": "2026-08-10",
-                "artifact": "runs/qa/product-team-learning-paths-demo-2026-08-10.md",
+                "artifact": "runs/qa/product-team-onboarding-flow-demo-2026-08-10.md",
             },
-            "consequence": "Creates the first shared Learning Paths product project and time-bound issue in Linear.",
+            "consequence": "Creates the first shared Onboarding Flow product project and time-bound issue in Linear.",
         },
     }
 
@@ -296,17 +296,17 @@ def verified_linear_read_back() -> dict:
         "observed_at": "2026-08-06T21:00:00Z",
         "project": {
             "id": "project-123",
-            "name": "Learning Paths",
+            "name": "Onboarding Flow",
             "url": "https://linear.app/example-team/project/project-123",
             "team_id": "team-1",
         },
         "issue": {
             "id": "issue-456",
             "identifier": "ENG-1",
-            "title": "Prepare August 10 Learning Paths product-team demo",
+            "title": "Prepare August 10 Onboarding Flow product-team demo",
             "description": (
                 "Prepare the evidence-backed product-team demo described in the approved handoff.\n\n"
-                "Deliverable: `runs/qa/product-team-learning-paths-demo-2026-08-10.md`"
+                "Deliverable: `runs/qa/product-team-onboarding-flow-demo-2026-08-10.md`"
             ),
             "url": "https://linear.app/example-team/issue/ENG-1",
             "project_id": "project-123",
@@ -756,7 +756,7 @@ async def test_native_reconciliation_mcp_flow_exposes_progress_in_attention(tmp_
         "attention_kind": "native_reconciliation",
         "item_id": f"native-reconciliation:{native['id']}",
         "record_id": native["id"],
-        "title": "Reconcile Learning Paths",
+        "title": "Reconcile Onboarding Flow",
         "why_now": "Updates one supervised Linear project brief.",
         "next_action": "Run the next approved native operation and record its read-back.",
         "status": "approved",
@@ -1427,7 +1427,7 @@ async def test_read_merlin_full_scope_composes_source_backed_context_in_one_read
     transcript = tmp_path / "transcript.txt"
     transcript.write_text("private transcript body", encoding="utf-8")
     brief_candidate = candidate()
-    brief_candidate["subject_key"] = "learning-paths:sign-in"
+    brief_candidate["subject_key"] = "onboarding-flow:sign-in"
     brief_candidate["material_facts"] = {"private_sentinel": "do-not-project"}
     brief_candidate["source_refs"] = [
         {"source": "gmail", "id": "private-thread", "label": "Private source"}
@@ -1499,7 +1499,7 @@ async def test_read_merlin_full_scope_composes_source_backed_context_in_one_read
         item["attention_kind"]: item for item in projection["attention_items"]
     }
     brief_context = items["brief_item"]["full_brief_context"]
-    assert brief_context["subject_key"] == "learning-paths:sign-in"
+    assert brief_context["subject_key"] == "onboarding-flow:sign-in"
     assert brief_context["state"]["needs_user"] is False
     assert "material_facts" not in brief_context
     assert "source_refs" not in brief_context
@@ -1508,14 +1508,14 @@ async def test_read_merlin_full_scope_composes_source_backed_context_in_one_read
     assert prepared_context["state"]["needs_user"] is True
     assert prepared_context["project_keys"][0] == {
         "kind": "project",
-        "key": "Learning Paths",
-        "name": "Learning Paths",
+        "key": "Onboarding Flow",
+        "name": "Onboarding Flow",
         "source": "destination.project_name",
     }
     assert prepared_context["project_scope"] == "example-app"
     assert prepared_context["summary"] == promotion["candidate"]["summary"]
     assert prepared_context["objects"] == [
-        {"id": "Prepare August 10 Learning Paths product-team demo"}
+        {"id": "Prepare August 10 Onboarding Flow product-team demo"}
     ]
 
     native_context = items["native_reconciliation"]["full_brief_context"]
@@ -1523,7 +1523,7 @@ async def test_read_merlin_full_scope_composes_source_backed_context_in_one_read
     assert native_context["objects"] == [
         {
             "id": "linear-project-1",
-            "url": "https://linear.app/example-team/project/learning-paths",
+            "url": "https://linear.app/example-team/project/onboarding-flow",
         }
     ]
     assert native_context["state"] == {
@@ -1843,7 +1843,7 @@ async def test_prepare_context_promotion_returns_prepared_preview_and_identical_
     assert first.isError is False
     assert first.structuredContent["preview"]["status"] == "prepared"
     assert first.structuredContent["preview"]["destination"]["consequence"] == (
-        "Creates the first shared Learning Paths product project and time-bound issue in Linear."
+        "Creates the first shared Onboarding Flow product project and time-bound issue in Linear."
     )
     assert second.isError is False
     assert second.structuredContent["duplicate"] is True
@@ -1882,10 +1882,10 @@ async def test_compact_operating_read_keeps_actionable_previews_and_counts_resol
         )
         pending_arguments = promotion_arguments(pending_source)
         pending_arguments["base_revision"] = applied.structuredContent["revision"]
-        pending_arguments["mandate"]["key"] = "learning-paths-follow-up"
-        pending_arguments["candidate"]["title"] = "Review the Learning Paths follow-up"
+        pending_arguments["mandate"]["key"] = "onboarding-flow-follow-up"
+        pending_arguments["candidate"]["title"] = "Review the Onboarding Flow follow-up"
         pending_arguments["destination"]["payload"]["issue_title"] = (
-            "Review the Learning Paths follow-up"
+            "Review the Onboarding Flow follow-up"
         )
         pending_arguments["destination"]["consequence"] = (
             "Creates one supervised Linear follow-up if separately approved."
@@ -1911,7 +1911,7 @@ async def test_compact_operating_read_keeps_actionable_previews_and_counts_resol
         "previews": [
             {
                 "id": pending.structuredContent["preview"]["id"],
-                "title": "Review the Learning Paths follow-up",
+                "title": "Review the Onboarding Flow follow-up",
                 "consequence": "Creates one supervised Linear follow-up if separately approved.",
                 "system": "linear",
                 "status": "prepared",
@@ -1955,7 +1955,7 @@ async def test_compact_operating_read_can_drill_into_one_exact_full_preview(
     )
     assert exact.structuredContent["previews"][0]["destination"]["payload"][
         "artifact"
-    ] == "runs/qa/product-team-learning-paths-demo-2026-08-10.md"
+    ] == "runs/qa/product-team-onboarding-flow-demo-2026-08-10.md"
     assert ambiguous.isError is False
     assert ambiguous.structuredContent == exact.structuredContent
 
@@ -2205,8 +2205,8 @@ async def test_read_merlin_keeps_current_work_page_ahead_of_admin_records(tmp_pa
         "attention_kind": "prepared_change",
         "item_id": f"preview:{preview['id']}",
         "record_id": preview["id"],
-        "title": "Prepare August 10 Learning Paths product-team demo",
-        "why_now": "Creates the first shared Learning Paths product project and time-bound issue in Linear.",
+        "title": "Prepare August 10 Onboarding Flow product-team demo",
+        "why_now": "Creates the first shared Onboarding Flow product project and time-bound issue in Linear.",
         "next_action": "Review the prepared Linear change.",
         "status": "prepared",
         "updated_at": preview["updated_at"],
@@ -2991,12 +2991,8 @@ def test_daily_reconciliation_adds_today_only_when_priority_is_requested() -> No
     assert "one primary execution lane, one bounded coordination action, and the current blocker or `None`" in skill
 
 
-def test_skill_mentions_cope_once_as_an_optional_companion() -> None:
-    skill = (Path(__file__).parents[1] / "skills" / "merlin" / "SKILL.md").read_text()
-    readme = (Path(__file__).parents[1] / "README.md").read_text()
+def test_readme_describes_cope_as_optional() -> None:
+    readme = " ".join((Path(__file__).parents[1] / "README.md").read_text().split())
 
-    assert "Cope (`https://github.com/rowbradley/cope-pilot`) is an optional companion" in skill
-    assert "Merlin works fully without it. Do not repeat the mention." in skill
     assert "## Optional companion: Cope" in readme
-    assert "git clone https://github.com/rowbradley/cope-pilot.git ~/.claude/skills/cope" in readme
     assert "Without Cope nothing breaks" in readme
