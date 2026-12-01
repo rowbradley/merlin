@@ -324,6 +324,21 @@ def backup_database(
         secure_existing_database(path)
 
 
+def snapshot_before_payload_upgrade(database_path: str | Path) -> dict[str, Any]:
+    """Save a verified snapshot of the committed database while the caller holds its write lock.
+
+    A payload schema change leaves the database schema as it is, so no database migration protects
+    the stored payload. The caller takes this snapshot before it first stores a newer payload schema.
+    """
+    return _backup_while_locked(
+        Path(database_path),
+        reason="schema_migration",
+        now=datetime.now(timezone.utc),
+        from_database_schema=CURRENT_DATABASE_SCHEMA_VERSION,
+        to_database_schema=CURRENT_DATABASE_SCHEMA_VERSION,
+    )
+
+
 def restore_database(
     database_path: str | Path,
     snapshot_path: str | Path,

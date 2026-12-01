@@ -1,9 +1,13 @@
 from datetime import datetime, timedelta, timezone
 import json
+from pathlib import Path
 import sqlite3
+import subprocess
+import sys
 
 import pytest
 
+from merlin_server.database import StorageError, default_backup_directory
 from merlin_server.schema import empty_state
 from merlin_server.store import MerlinError, MerlinStore
 
@@ -1216,3 +1220,89 @@ def test_a_snoozed_then_completed_subject_is_evicted_with_completed_items(tmp_pa
 
     assert merlin.read_preparation("linear:issue:old-done")["has_prior_disposition"] is False
     assert merlin.read_preparation("linear:issue:snoozed-then-done")["has_prior_disposition"] is True
+
+
+def store_with_version_four_payload(tmp_path) -> tuple[MerlinStore, str]:
+    merlin = store(tmp_path)
+    user_config = {key: value for key, value in empty_state()["user_config"].items() if key != "refresh_sources"}
+    payload = json.dumps({**empty_state(), "schema_version": 4, "user_config": user_config})
+    with sqlite3.connect(merlin.database_path) as connection:
+        connection.execute("UPDATE merlin_state SET payload = ?", (payload,))
+    return merlin, payload
+
+
+def stored_payload(merlin: MerlinStore) -> str:
+    with sqlite3.connect(merlin.database_path) as connection:
+        return connection.execute("SELECT payload FROM merlin_state").fetchone()[0]
+
+
+def test_first_write_over_an_older_payload_saves_a_snapshot_the_state_cli_restores(tmp_path) -> None:
+    merlin, version_four_payload = store_with_version_four_payload(tmp_path)
+    backups = default_backup_directory(merlin.database_path)
+
+    merlin.set_user_config(0, primary_work_system="none")
+
+    assert json.loads(stored_payload(merlin))["schema_version"] == 5
+    snapshots = sorted(backups.glob("*.sqlite3"))
+    assert len(snapshots) == 1
+    metadata = json.loads(Path(f"{snapshots[0]}.json").read_text())
+    assert (metadata["reason"], metadata["payload_schema"]) == ("schema_migration", 4)
+
+    restored = subprocess.run(
+        [
+            sys.executable, "-m", "merlin_server.state_cli",
+            "--database", str(merlin.database_path), "--backup-directory", str(backups),
+            "restore", "--snapshot", str(snapshots[0]), "--replace",
+        ],
+        cwd=Path(__file__).parents[1],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert restored.returncode == 0, restored.stderr
+    assert stored_payload(merlin) == version_four_payload
+
+
+def test_later_writes_save_no_further_snapshot(tmp_path) -> None:
+    merlin, _ = store_with_version_four_payload(tmp_path)
+    backups = default_backup_directory(merlin.database_path)
+
+    merlin.set_user_config(0, primary_work_system="none")
+    merlin.set_user_config(1, primary_work_system="linear")
+
+    assert len(list(backups.glob("*.sqlite3"))) == 1
+
+
+def test_a_state_at_the_current_payload_schema_saves_no_snapshot_on_write(tmp_path) -> None:
+    merlin = store(tmp_path)
+
+    merlin.set_user_config(0, primary_work_system="none")
+
+    assert not list(default_backup_directory(merlin.database_path).glob("*.sqlite3"))
+
+
+def test_a_rejected_write_over_an_older_payload_saves_no_snapshot(tmp_path) -> None:
+    merlin, version_four_payload = store_with_version_four_payload(tmp_path)
+
+    with pytest.raises(MerlinError):
+        merlin.set_user_config(7, primary_work_system="none")
+
+    assert not list(default_backup_directory(merlin.database_path).glob("*.sqlite3"))
+    assert stored_payload(merlin) == version_four_payload
+
+
+def test_an_older_payload_is_not_upgraded_when_its_snapshot_cannot_be_saved(
+    tmp_path, tmp_path_factory, monkeypatch
+) -> None:
+    merlin, version_four_payload = store_with_version_four_payload(tmp_path)
+    blocked = tmp_path_factory.mktemp("elsewhere") / "not-a-directory"
+    blocked.write_text("")
+    monkeypatch.setenv("MERLIN_BACKUP_DIR", str(blocked / "backups"))
+
+    with pytest.raises(StorageError) as error:
+        merlin.set_user_config(0, primary_work_system="none")
+
+    assert error.value.code == "backup_directory_unavailable"
+    assert stored_payload(merlin) == version_four_payload
+

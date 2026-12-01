@@ -113,9 +113,11 @@ cannot read a payload after it has been persisted as schema 2. A down-migration
 is deliberately not provided because restoring the exact pre-upgrade snapshot
 is safer and preserves the reviewed rollback point. Current payload schema 5
 also requires restoring a compatible pre-upgrade snapshot before running a
-host version that supports only payload schema 4, such as 0.21.0. A
-payload-only upgrade takes no automatic snapshot, so create one with `backup`
-before upgrading.
+host version that supports only payload schema 4, such as 0.21.0. Merlin
+saves that snapshot itself. Before the first write that stores a newer payload
+schema, it takes a verified `schema_migration` snapshot whose metadata reports
+the earlier payload schema, and it refuses the write if the snapshot cannot be
+saved.
 Restore migrates a snapshot at database schema 1 or later to the current
 schema, which a host that supports only an older schema cannot open.
 

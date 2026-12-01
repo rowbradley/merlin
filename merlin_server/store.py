@@ -11,11 +11,11 @@ from pathlib import Path
 import sqlite3
 from typing import Callable
 
-from .database import initialize_database, secure_existing_database
+from .database import initialize_database, secure_existing_database, snapshot_before_payload_upgrade
 from .schema import (
     CANONICAL_MEETING_CONTENT_SOURCES, MAX_CONTEXT, MAX_DECISION, MAX_ITEMS, MAX_KEY_DOCUMENT_ERROR, MAX_KEY_DOCUMENTS,
     MAX_NEXT_ACTION, MAX_SUBJECTS, MerlinError, decode_state, derive_item, derive_prepared_context,
-    PRIMARY_WORK_SYSTEMS, derive_key_document, empty_state, project_state, timestamp,
+    PRIMARY_WORK_SYSTEMS, SCHEMA_VERSION, derive_key_document, empty_state, project_state, timestamp,
     required_refresh_sources, validate_backup_config, validate_backup_receipt, validate_coverage,
     validate_refresh_errors, validate_refresh_sources, validate_source_refs,
 )
@@ -470,6 +470,8 @@ class MerlinStore:
             if base_revision != revision:
                 raise MerlinError("revision_conflict", "state changed; reload before writing", current_revision=revision)
             update(payload)
+            if row is not None and json.loads(row[1])["schema_version"] != SCHEMA_VERSION:
+                snapshot_before_payload_upgrade(self.database_path)
             next_revision = revision + 1
             encoded = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
             connection.execute(
