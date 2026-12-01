@@ -338,13 +338,16 @@ def restore_database(
         raise StorageError("snapshot_is_live_database", "snapshot must not be the live database")
     if not snapshot.exists() or not snapshot.is_file():
         raise StorageError("snapshot_missing", f"snapshot does not exist: {snapshot}")
+    _refuse_newer_snapshot(snapshot)
     snapshot_status = _inspect_sqlite(snapshot)
     snapshot_metadata = _read_snapshot_metadata(snapshot, snapshot_status)
     if snapshot_status["integrity_check"] != "ok":
         raise StorageError("snapshot_invalid", "snapshot failed SQLite integrity validation")
-    if snapshot_status["database_schema_version"] > CURRENT_DATABASE_SCHEMA_VERSION:
-        raise StorageError("snapshot_schema_newer", "snapshot schema is newer than this Merlin installation")
-    _validate_snapshot_contract(snapshot, snapshot_status)
+    needs_migration = (
+        0 < snapshot_status["database_schema_version"] < CURRENT_DATABASE_SCHEMA_VERSION
+    )
+    if not needs_migration:
+        _validate_snapshot_contract(snapshot, snapshot_status)
     if path.exists() and not replace:
         raise StorageError(
             "restore_requires_replace",
@@ -352,6 +355,54 @@ def restore_database(
         )
 
     timestamp = _utc(now or datetime.now(timezone.utc))
+    if needs_migration:
+        with tempfile.TemporaryDirectory(prefix="merlin-restore-") as working_directory:
+            migrated = _migrate_snapshot_copy(snapshot, Path(working_directory), now=timestamp)
+            installed = _install_snapshot(
+                path,
+                migrated,
+                _inspect_sqlite(migrated),
+                timestamp=timestamp,
+                backup_directory=backup_directory,
+            )
+    else:
+        installed = _install_snapshot(
+            path,
+            snapshot,
+            snapshot_status,
+            timestamp=timestamp,
+            backup_directory=backup_directory,
+        )
+    return {
+        **installed,
+        "snapshot": str(snapshot),
+        "snapshot_metadata": snapshot_metadata,
+    }
+
+
+def _migrate_snapshot_copy(snapshot: Path, working_directory: Path, *, now: datetime) -> Path:
+    migrated = working_directory / "state" / snapshot.name
+    _ensure_private_directory(migrated.parent)
+    _create_private_file(migrated)
+    shutil.copyfile(snapshot, migrated)
+    # The pre-migration snapshot of this copy is disposable: the selected
+    # snapshot itself stays unchanged.
+    initialize_database(
+        migrated,
+        now=now,
+        backup_directory=working_directory / "backups",
+    )
+    return migrated
+
+
+def _install_snapshot(
+    path: Path,
+    snapshot: Path,
+    snapshot_status: dict[str, Any],
+    *,
+    timestamp: datetime,
+    backup_directory: str | Path | None,
+) -> dict[str, Any]:
     _forget_validation(path)
     protective_backup_path: str | None = None
     preserved_damaged_files: list[str] = []
@@ -410,8 +461,6 @@ def restore_database(
             held.unlink(missing_ok=True)
         return {
             **restored,
-            "snapshot": str(snapshot),
-            "snapshot_metadata": snapshot_metadata,
             "protective_backup_path": protective_backup_path,
             "preserved_damaged_files": preserved_damaged_files,
         }
@@ -839,8 +888,29 @@ def _validated_backup_directory(
             "backup_location_unsafe",
             "backup directory must be outside the live Merlin state directory",
         )
-    _ensure_private_directory(directory)
+    try:
+        _ensure_private_directory(directory)
+    except OSError as error:
+        raise StorageError(
+            "backup_directory_unavailable",
+            f"could not create or secure backup directory {directory}: {error.strerror}",
+        ) from error
     return directory
+
+
+def _refuse_newer_snapshot(snapshot: Path) -> None:
+    # This release may not understand a newer snapshot's payload or metadata,
+    # so the schema version is checked before either is read.
+    try:
+        connection = _read_connection(snapshot)
+        try:
+            version = _user_version(connection)
+        finally:
+            connection.close()
+    except sqlite3.DatabaseError as error:
+        raise StorageError("database_unreadable", f"could not inspect SQLite database: {error}") from error
+    if version > CURRENT_DATABASE_SCHEMA_VERSION:
+        raise StorageError("snapshot_schema_newer", "snapshot schema is newer than this Merlin installation")
 
 
 def _read_snapshot_metadata(snapshot: Path, status: dict[str, Any]) -> dict[str, Any]:
@@ -878,7 +948,6 @@ def _read_snapshot_metadata(snapshot: Path, status: dict[str, Any]) -> dict[str,
         and metadata["from_database_schema"] == status["database_schema_version"]
         and isinstance(metadata["to_database_schema"], int)
         and metadata["from_database_schema"] <= metadata["to_database_schema"]
-        and metadata["to_database_schema"] <= CURRENT_DATABASE_SCHEMA_VERSION
         and metadata["payload_schema"] == status["payload_schema_version"]
         and metadata["sha256"] == _file_sha256(snapshot)
     )
