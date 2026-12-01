@@ -263,8 +263,13 @@ python3 scripts/sync_plugin_artifacts.py --check
 claude plugin validate .claude-plugin/marketplace.json --strict
 claude plugin validate plugins/claude
 claude plugin validate skills --strict
-python3 -m pytest -q
+uv run python -m pytest -q
 ```
+
+The suite needs `pytest` and `mcp`, which `uv run` installs from the `dev`
+dependency group in `pyproject.toml`. Without uv, create a virtual environment,
+run `python -m pip install --group dev` (pip 25.1 or newer), then
+`python -m pytest -q`.
 
 ## License
 

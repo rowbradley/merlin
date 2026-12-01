@@ -168,20 +168,26 @@ Production state defaults to `~/.merlin/merlin.sqlite3`.
 
 ## Verification
 
+The runtime uses only the standard library. The test suite needs `pytest` and
+`mcp`, declared as the `dev` dependency group in `pyproject.toml`. `uv run`
+installs them into `.venv` on first use. Without uv, create a virtual
+environment, run `python -m pip install --group dev` (pip 25.1 or newer), and
+drop the `uv run` prefix.
+
 Run the narrowest relevant behavioral test while developing.
 
 Common targeted checks:
 
 ```bash
-python3 -m pytest -q tests/test_store.py
-python3 -m pytest -q tests/test_operating_store.py
-python3 -m pytest -q tests/test_server.py
+uv run python -m pytest -q tests/test_store.py
+uv run python -m pytest -q tests/test_operating_store.py
+uv run python -m pytest -q tests/test_server.py
 ```
 
 Before handing off a change that affects packaged behavior, run:
 
 ```bash
-python3 -m pytest -q
+uv run python -m pytest -q
 ```
 
 Name any checks not run and any material verification gap. Passing tests are
