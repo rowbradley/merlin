@@ -21,6 +21,9 @@ dated version section and use them as the source for the GitHub release note.
   `snapshot_schema_newer` instead of a metadata or unreadable-database error. A
   snapshot at a supported schema is accepted even when a newer Merlin release
   created it before migrating.
+- When Merlin cannot create or secure the backup directory, it now returns
+  `backup_directory_unavailable` and names the directory instead of reporting
+  an internal error. A pending migration does not start.
 
 ## 0.21.0 - 2026-10-08
 

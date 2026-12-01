@@ -888,7 +888,13 @@ def _validated_backup_directory(
             "backup_location_unsafe",
             "backup directory must be outside the live Merlin state directory",
         )
-    _ensure_private_directory(directory)
+    try:
+        _ensure_private_directory(directory)
+    except OSError as error:
+        raise StorageError(
+            "backup_directory_unavailable",
+            f"could not create or secure backup directory {directory}: {error.strerror}",
+        ) from error
     return directory
 
 

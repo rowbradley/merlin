@@ -588,6 +588,24 @@ def test_restore_accepts_a_supported_snapshot_taken_before_a_newer_migration(
     assert restored["database_schema_version"] == CURRENT_DATABASE_SCHEMA_VERSION
 
 
+def test_unavailable_backup_directory_is_named_and_leaves_the_database_unmigrated(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "state" / "merlin.sqlite3"
+    _create_legacy_database(database)
+    blocker = tmp_path / "not-a-directory"
+    blocker.write_text("")
+    backup_directory = blocker / "backups"
+
+    with pytest.raises(StorageError) as caught:
+        initialize_database(database, now=NOW, backup_directory=backup_directory)
+
+    assert caught.value.code == "backup_directory_unavailable"
+    assert str(backup_directory) in str(caught.value)
+    with sqlite3.connect(database) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 0
+
+
 def test_backup_refuses_the_live_database_directory_and_its_descendants(tmp_path: Path) -> None:
     database = tmp_path / "state" / "merlin.sqlite3"
     initialize_database(database, now=NOW)
