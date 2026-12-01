@@ -161,7 +161,8 @@ and files. Existing databases receive a verified pre-migration snapshot in
 `~/.merlin-backups` before an ordered schema migration; a failed migration
 leaves the original untouched. Use
 `python3 -m merlin_server.state_cli status|migrate|backup|restore` for the
-explicit operator path, and read
+explicit operator path (from outside the plugin root, prefix it with
+`PYTHONPATH=<plugin-root>`; see the recovery guide), and read
 [`docs/local-state-migration-and-recovery.md`](docs/local-state-migration-and-recovery.md)
 before rollback, recovery, or device transfer. Set `MERLIN_STATE_DIR` to use
 another state directory in tests and `MERLIN_BACKUP_DIR` to select a protected
