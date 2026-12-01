@@ -423,6 +423,34 @@ def set_store_clock(monkeypatch, moment: datetime) -> None:
     monkeypatch.setattr("merlin_server.store.datetime", StoreClock)
 
 
+def test_state_stays_readable_when_the_clock_moves_back_after_saving_a_context(tmp_path, monkeypatch) -> None:
+    merlin = store(tmp_path)
+    ahead = datetime.now(timezone.utc) + timedelta(seconds=5)
+    context = {
+        "assessment_version": "issue-preparation/v1",
+        "eligibility_basis": "assigned_to_user",
+        "assessment_status": "ready",
+        "essential_context": "The issue is ready.",
+        "decision_qualifiers": [],
+        "next_action": "Implement it.",
+        "material_facts": {"status": "open"},
+        "assessed_at": ahead.isoformat(),
+        "source_refs": [{"source": "linear", "id": "MER-1"}],
+        "source_versions": [{"source": "linear", "id": "MER-1", "version": "v1"}],
+    }
+    with monkeypatch.context() as clock:
+        set_store_clock(clock, ahead)
+        merlin.save_prepared_context(0, "linear:issue:MER-1", context)
+
+    assert merlin.read()["revision"] == 1
+    assert merlin.read_preparation("linear:issue:MER-1")["prepared_context"] == context
+    future = {**context, "assessed_at": (ahead + timedelta(hours=1)).isoformat()}
+    with pytest.raises(MerlinError) as error:
+        merlin.save_prepared_context(1, "linear:issue:MER-1", future)
+    assert error.value.code == "invalid_prepared_context"
+    assert "future" in str(error.value)
+
+
 def test_completing_items_across_many_refreshes_never_fills_subject_memory(tmp_path) -> None:
     merlin = store(tmp_path)
     started = datetime.now(timezone.utc) - timedelta(days=1)
