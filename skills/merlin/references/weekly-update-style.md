@@ -39,7 +39,7 @@ Report an unreadable style document as a gap instead of guessing its guidance.
 - Use numerals for explicit counts, ratios, measurements, dates, percentages,
   cohorts, and numbered states, even below 10.
 - Write `2 major updates`, `4 of 12`, `3 fixes`, `9 complete`, `3-state`,
-  `~1,000 learners`, and `8/12/26`.
+  `~1,000 users`, and `8/12/26`.
 - Use commas in numbers of 4 or more digits. Use `~` for an intentionally
   approximate figure.
 - Recast a sentence if a leading numeral is awkward. Never spell out a measured

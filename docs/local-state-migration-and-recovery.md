@@ -1,8 +1,8 @@
 # Local state migration and recovery
 
 Merlin keeps one authoritative local SQLite database per installation. SQLite
-remains the supported store for the personal, single-device product. A remote
-database is not required for the current two-user deployment.
+remains the supported store for the single-device, per-person product. A remote
+database is not required for the current deployment.
 
 Merlin 0.7.0 introduces database schema version 1, recorded with SQLite
 `PRAGMA user_version`. This is separate from brief payload schema version 3:
