@@ -31,6 +31,24 @@ dated version section and use them as the source for the GitHub release note.
 - When Merlin cannot create or secure the backup directory, it now returns
   `backup_directory_unavailable` and names the directory instead of reporting
   an internal error. A pending migration does not start.
+- Refreshes no longer fail with `subject_memory_full` after about 100 completed,
+  dismissed or previously snoozed subjects. At its limit, after unprotected
+  history, Merlin forgets subjects with an expired snooze, then completed or
+  dismissed ones, then those with a working record, oldest first in each group.
+  It never forgets current or still-snoozed subjects. A forgotten subject can
+  return if a later refresh ranks it again.
+- A failed refresh with invalid coverage can no longer make Merlin state
+  unreadable. `commit_refresh` now validates coverage on success and failure. It
+  accepts only Linear, Calendar, Gmail and Slack, with text values for `status`,
+  `scanned_at` and `query_scope`, up to 4,000 serialized characters. Other
+  fields, including source bodies, are rejected with `invalid_coverage`. Failed
+  refreshes may still send partial or empty coverage, and coverage objects
+  already stored remain readable.
+- A backward clock adjustment no longer makes saved state unreadable. Merlin
+  rejects future assessment times when saving a prepared context, not when
+  reading it.
+- `commit_refresh` rejects duplicate items with `duplicate_item`, and rejects an
+  `attempted_at` more than five minutes in the future with `invalid_time`.
 
 ## 0.21.0 - 2026-10-08
 
