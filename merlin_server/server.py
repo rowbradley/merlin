@@ -1840,11 +1840,21 @@ def _write_message(message: dict[str, Any]) -> None:
 
 
 def run_stdio() -> None:
-    for line in sys.stdin:
+    for line in sys.stdin.buffer:
         if not line.strip():
             continue
         try:
-            request = json.loads(line)
+            request = json.loads(line.decode("utf-8"))
+        except (ValueError, RecursionError) as error:
+            _write_message(
+                {
+                    "jsonrpc": "2.0",
+                    "id": None,
+                    "error": {"code": -32700, "message": f"Parse error: {error}"},
+                }
+            )
+            continue
+        try:
             request_id = request.get("id")
             method = request.get("method")
             if request_id is None:

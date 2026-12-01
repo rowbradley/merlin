@@ -9,6 +9,8 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import subprocess
+import sys
 
 import pytest
 from mcp.client.session import ClientSession
@@ -2306,6 +2308,59 @@ async def test_invalid_input_returns_a_model_readable_error_and_keeps_the_server
     assert "invalid_item_state" in invalid.content[0].text
     assert follow_up.isError is False
     assert follow_up.structuredContent["revision"] == 0
+
+
+def exchange_stdio_lines(tmp_path, lines: list[bytes], **environment: str) -> list[dict]:
+    completed = subprocess.run(
+        [sys.executable, "-m", "merlin_server.server"],
+        input=b"".join(line + b"\n" for line in lines),
+        capture_output=True,
+        check=True,
+        timeout=30,
+        env={
+            **os.environ,
+            "MERLIN_STATE_DIR": str(tmp_path / "state"),
+            "MERLIN_BACKUP_DIR": str(tmp_path / "backups"),
+            **environment,
+        },
+    )
+    return [json.loads(line.decode("utf-8")) for line in completed.stdout.splitlines()]
+
+
+def ping(request_id: int) -> bytes:
+    return json.dumps({"jsonrpc": "2.0", "id": request_id, "method": "ping"}).encode()
+
+
+MALFORMED_LINES = pytest.mark.parametrize(
+    "malformed",
+    [b"{not valid json", b'{"id": 7, "method": "\xff"}', b"[" * 100_000],
+    ids=["invalid-json", "invalid-utf8", "too-deeply-nested"],
+)
+
+
+@MALFORMED_LINES
+def test_malformed_first_line_is_a_parse_error_and_keeps_the_server_running(
+    tmp_path, malformed
+) -> None:
+    parse_error, follow_up = exchange_stdio_lines(tmp_path, [malformed, ping(1)])
+
+    assert parse_error["id"] is None
+    assert parse_error["error"]["code"] == -32700
+    assert follow_up == {"jsonrpc": "2.0", "id": 1, "result": {}}
+
+
+@MALFORMED_LINES
+def test_malformed_later_line_does_not_reuse_the_previous_request_id(
+    tmp_path, malformed
+) -> None:
+    first, parse_error, follow_up = exchange_stdio_lines(
+        tmp_path, [ping(41), malformed, ping(42)]
+    )
+
+    assert first["id"] == 41
+    assert parse_error["id"] is None
+    assert parse_error["error"]["code"] == -32700
+    assert follow_up == {"jsonrpc": "2.0", "id": 42, "result": {}}
 
 
 def test_all_clear_requires_the_read_merlin_projection() -> None:
