@@ -1880,8 +1880,8 @@ def _write_message(message: dict[str, Any]) -> None:
 
 
 def run_stdio() -> None:
-    # UTF-8 cannot encode an unpaired surrogate; backslashreplace writes it as a JSON escape.
-    sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+    # UTF-8 cannot encode an unpaired surrogate, and strict JSON clients reject its escape, so replace it.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     for line in sys.stdin.buffer:
         if not line.strip():
             continue

@@ -2430,15 +2430,16 @@ def test_stdio_is_utf8_regardless_of_locale(tmp_path, environment, escaped_input
     ],
     ids=["request-id", "unknown-field"],
 )
-def test_unpaired_surrogate_in_a_response_keeps_the_server_running(
+def test_unpaired_surrogate_in_a_response_is_replaced_and_the_server_keeps_running(
     tmp_path, request_fields
 ) -> None:
     request = json.dumps({"jsonrpc": "2.0", **request_fields}).encode()
 
     response, follow_up = exchange_stdio_lines(tmp_path, [request, ping(2)])
 
-    assert response["id"] == request_fields["id"]
-    assert "\ud83d" in json.dumps(response, ensure_ascii=False)
+    # A strict JSON client rejects a lone surrogate, escaped or not.
+    json.dumps(response, ensure_ascii=False).encode("utf-8")
+    assert response["id"] == ("?" if request_fields["id"] == "\ud83d" else request_fields["id"])
     assert follow_up == {"jsonrpc": "2.0", "id": 2, "result": {}}
 
 
