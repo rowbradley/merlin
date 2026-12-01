@@ -13,7 +13,8 @@ from urllib.parse import urlparse
 SCHEMA_VERSION = 4
 BASE_REQUIRED_SOURCES = ("calendar", "gmail", "slack")
 PRIMARY_WORK_SYSTEMS = ("linear", "none")
-MAX_REFRESH_SOURCES = len(BASE_REQUIRED_SOURCES) + 1
+KNOWN_REFRESH_SOURCES = ("linear", *BASE_REQUIRED_SOURCES)
+MAX_REFRESH_SOURCES = len(KNOWN_REFRESH_SOURCES)
 CANONICAL_MEETING_CONTENT_SOURCES = ("granola", "zoom")
 BACKUP_PROVIDERS = ("google_drive",)
 MIN_BACKUP_CADENCE_DAYS = 1
@@ -30,6 +31,8 @@ STALE_AFTER_SECONDS = 24 * 60 * 60
 MAX_MATERIAL_FACTS = 4_000
 MAX_SERIALIZED_REFS = 8_000
 MAX_SERIALIZED_ERRORS = 2_000
+MAX_SERIALIZED_COVERAGE = 4_000
+COVERAGE_FIELDS = ("status", "scanned_at", "query_scope")
 _ITEM_TEXT_LIMITS = {"subject_key": 300, "title": 200, "why_now": 500, "next_action": 300}
 _REF_LIMITS = {"source": 50, "id": 500, "label": 200}
 _ERROR_LIMITS = {"source": 50, "message": 500}
@@ -427,7 +430,35 @@ def required_refresh_sources(primary_work_system: str | None) -> tuple[str, ...]
     return BASE_REQUIRED_SOURCES
 
 
-def validate_coverage(coverage: dict, primary_work_system: str | None = None) -> None:
+def validate_coverage(
+    coverage: object, outcome: str, primary_work_system: str | None = None
+) -> None:
+    """Bound coverage before it is stored; only a successful refresh must be complete."""
+    if not isinstance(coverage, dict) or not set(coverage) <= set(KNOWN_REFRESH_SOURCES):
+        raise MerlinError(
+            "invalid_coverage",
+            f"coverage must be an object keyed only by {', '.join(KNOWN_REFRESH_SOURCES)}",
+        )
+    if any(
+        not isinstance(receipt, dict)
+        or not set(receipt) <= set(COVERAGE_FIELDS)
+        or not all(isinstance(value, str) for value in receipt.values())
+        for receipt in coverage.values()
+    ):
+        raise MerlinError(
+            "invalid_coverage",
+            f"each coverage source may contain only text values for {', '.join(COVERAGE_FIELDS)}",
+        )
+    if len(_json(coverage)) > MAX_SERIALIZED_COVERAGE:
+        raise MerlinError(
+            "invalid_coverage",
+            f"coverage exceeds {MAX_SERIALIZED_COVERAGE} serialized characters",
+        )
+    if outcome == "success":
+        _require_complete_coverage(coverage, primary_work_system)
+
+
+def _require_complete_coverage(coverage: dict, primary_work_system: str | None) -> None:
     required_sources = required_refresh_sources(primary_work_system)
     if not isinstance(coverage, dict) or set(coverage) != set(required_sources):
         required = ", ".join(source.title() for source in required_sources)
@@ -549,7 +580,8 @@ def _is_all_clear(
     if not latest_attempt or latest_attempt.get("outcome") != "success":
         return False
     try:
-        validate_coverage(latest_attempt["coverage"], primary_work_system)
+        # Coverage stored before the write limits existed still counts toward all clear.
+        _require_complete_coverage(latest_attempt["coverage"], primary_work_system)
         age = now - _parse_time(latest_attempt["attempted_at"])
         return timedelta(0) <= age <= timedelta(seconds=STALE_AFTER_SECONDS)
     except (KeyError, MerlinError, ValueError):

@@ -68,11 +68,11 @@ class MerlinStore:
             derived_items = []
 
         def update(state: dict) -> None:
-            if outcome == "success":
-                validate_coverage(
-                    coverage,
-                    state["user_config"]["primary_work_system"],
-                )
+            validate_coverage(
+                coverage,
+                outcome,
+                state["user_config"]["primary_work_system"],
+            )
             state["latest_attempt"] = {
                 "outcome": outcome,
                 "attempted_at": attempted,

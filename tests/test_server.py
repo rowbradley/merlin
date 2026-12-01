@@ -1222,7 +1222,7 @@ async def test_default_brief_projection_bounds_coverage_and_failed_attempt_detai
                 "base_revision": 0,
                 "outcome": "success",
                 "attempted_at": NOW,
-                "coverage": oversized_coverage,
+                "coverage": complete_coverage(),
                 "items": items,
             },
         )
@@ -1232,13 +1232,19 @@ async def test_default_brief_projection_bounds_coverage_and_failed_attempt_detai
                 "base_revision": committed.structuredContent["revision"],
                 "outcome": "failure",
                 "attempted_at": "2026-07-27T17:00:00+00:00",
-                "coverage": failed_coverage,
+                "coverage": {},
                 "errors": [
                     {"source": source, "message": "E" * 500}
                     for source in ("calendar", "gmail", "slack")
                 ],
             },
         )
+        # Earlier versions could store coverage that commit_refresh now rejects.
+        with sqlite3.connect(tmp_path / "merlin.sqlite3") as connection:
+            payload = json.loads(connection.execute("SELECT payload FROM merlin_state").fetchone()[0])
+            payload["brief"]["coverage"] = oversized_coverage
+            payload["latest_attempt"]["coverage"] = failed_coverage
+            connection.execute("UPDATE merlin_state SET payload = ?", (json.dumps(payload),))
         projection = (await session.call_tool("read_merlin", {})).structuredContent
         refresh = (
             await session.call_tool("read_merlin", {"scope": "refresh"})
