@@ -408,8 +408,9 @@ TOOLS = [
         "title": "Settle a Merlin operating record",
         "description": (
             "Abandon a prepared record or a native reconciliation whose fresh read-backs prove the write never "
-            "landed; or supersede an unknown prepared change or native reconciliation after fresh identity-matched "
-            "read-backs prove a newer third state. Local only; never writes to a provider."
+            "landed; or supersede an unknown prepared change, or an approved or unknown native reconciliation, "
+            "after fresh identity-matched read-backs prove a newer third state. Local only; never writes to a "
+            "provider."
         ),
         "inputSchema": settle_operating_record_input_schema(),
         "annotations": {"readOnlyHint": False, "openWorldHint": False, "destructiveHint": False},
