@@ -27,6 +27,7 @@ from .operating_store import (
     workspace_import_reconciliation_input_schema,
 )
 from .schema import (
+    COVERAGE_FIELDS,
     MAX_BACKUP_CADENCE_DAYS,
     MIN_BACKUP_CADENCE_DAYS,
     STALE_AFTER_SECONDS,
@@ -121,7 +122,12 @@ TOOLS = [
     {
         "name": "commit_refresh",
         "title": "Commit Merlin refresh",
-        "description": "Record a complete refresh result or a failed refresh attempt.",
+        "description": (
+            "Record a complete refresh result or a failed refresh attempt. Coverage maps each source name "
+            "to an object that may contain only the text fields "
+            + ", ".join(f"`{field}`" for field in COVERAGE_FIELDS)
+            + "."
+        ),
         "inputSchema": _object_schema(
             {
                 "base_revision": {"type": "integer"},

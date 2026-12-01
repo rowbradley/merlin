@@ -11,6 +11,13 @@ dated version section and use them as the source for the GitHub release note.
 
 ## Unreleased
 
+### Changed
+
+- Daily work reconciliation treats T3 as one optional source of host session
+  evidence beside Codex and Claude Code. A missing T3 install no longer forces
+  an `Incomplete` result.
+- Merlin states that macOS and Linux are supported and Windows is not yet.
+
 ### Fixed
 
 - A malformed input line now returns a JSON-RPC parse error (`-32700`) with a
@@ -29,6 +36,49 @@ dated version section and use them as the source for the GitHub release note.
   that holds the write lock. A call that still times out waiting for the lock
   returns a `database_busy` error marked `retryable` instead of an internal or
   unreadable-database error.
+- The updater now refuses a version other than the one you approved before it
+  runs a Claude Code plugin update or a Codex local reinstall, instead of
+  installing first and failing the version check afterward. A Codex marketplace
+  upgrade still checks the version after the upgrade, because the new version
+  is not known before it.
+- The updater now keeps the Merlin state directory at `0700` and its database
+  at `0600`, matching what the server requires, including when it runs before
+  the server has ever started or finds wider modes left by an earlier version. A database that holds only the updater's notice table no
+  longer gets a pre-migration snapshot on the first server start.
+- The documented state backup command now runs from any working directory on an
+  installed Claude Code or Codex plugin by setting `PYTHONPATH` to the plugin
+  root, which is two directories above the `skills/merlin` directory, and
+  passing `-P` so a `merlin_server` directory in the working directory is not
+  used instead.
+- Snapshots at database schema 1, including the automatic snapshot taken before
+  the upgrade to schema 2, can now be restored. Merlin migrates and validates a
+  private temporary copy before it replaces live state, so a failed migration
+  leaves the live database and the selected snapshot unchanged.
+- Restoring a snapshot from a newer database schema now reports
+  `snapshot_schema_newer` instead of a metadata or unreadable-database error. A
+  snapshot at a supported schema is accepted even when a newer Merlin release
+  created it before migrating.
+- When Merlin cannot create or secure the backup directory, it now returns
+  `backup_directory_unavailable` and names the directory instead of reporting
+  an internal error. A pending migration does not start.
+- Refreshes no longer fail with `subject_memory_full` after about 100 completed,
+  dismissed or previously snoozed subjects. At its limit, after unprotected
+  history, Merlin forgets subjects with an expired snooze, then completed or
+  dismissed ones, then those with a working record, oldest first in each group.
+  It never forgets current or still-snoozed subjects. A forgotten subject can
+  return if a later refresh ranks it again.
+- A failed refresh with invalid coverage can no longer make Merlin state
+  unreadable. `commit_refresh` now validates coverage on success and failure. It
+  accepts only Linear, Calendar, Gmail and Slack, with text values for `status`,
+  `scanned_at` and `query_scope`, up to 4,000 serialized characters. Other
+  fields, including source bodies, are rejected with `invalid_coverage`. Failed
+  refreshes may still send partial or empty coverage, and coverage objects
+  already stored remain readable.
+- A backward clock adjustment no longer makes saved state unreadable. Merlin
+  rejects future assessment times when saving a prepared context, not when
+  reading it.
+- `commit_refresh` rejects duplicate items with `duplicate_item`, and rejects an
+  `attempted_at` more than five minutes in the future with `invalid_time`.
 
 ## 0.21.0 - 2026-10-08
 

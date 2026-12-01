@@ -1,8 +1,8 @@
 # Local state migration and recovery
 
 Merlin keeps one authoritative local SQLite database per installation. SQLite
-remains the supported store for the personal, single-device product. A remote
-database is not required for the current two-user deployment.
+remains the supported store for the single-device, per-person product. A remote
+database is not required for the current deployment.
 
 Merlin 0.7.0 introduces database schema version 1, recorded with SQLite
 `PRAGMA user_version`. This is separate from brief payload schema version 3:
@@ -45,7 +45,12 @@ may hold closed snapshots only; never place the live database on Dropbox,
 iCloud, or another active synchronization path.
 
 Inspect or explicitly run the automatic migration from either installed host
-package or a source checkout:
+package or a source checkout. The commands below run from the plugin root. From
+any other working directory, run each as
+`PYTHONPATH="<plugin-root>" python3 -P -m merlin_server.state_cli ...`, where
+`<plugin-root>` is the source checkout, or the directory two levels above the
+installed `skills/merlin` directory. `-P` keeps a `merlin_server` directory in
+the working directory from being used instead:
 
 ```bash
 python3 -m merlin_server.state_cli status
@@ -109,6 +114,8 @@ is deliberately not provided because restoring the exact pre-upgrade snapshot
 is safer and preserves the reviewed rollback point. Current payload schema 3
 also requires restoring a compatible pre-upgrade snapshot before running a
 host version that supports only payload schema 2.
+Restore migrates a snapshot at database schema 1 or later to the current
+schema, which a host that supports only an older schema cannot open.
 
 ## Corruption response
 

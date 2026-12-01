@@ -20,7 +20,7 @@ workflow guidance, not a tool permission boundary or a measured savings claim.
    Also work directly when native delegation, required connector access, or an
    economical model is unavailable. A worker's missing connector is not proof
    that the coordinator cannot read that source. Recover only the missing reads.
-4. On Codex, prefer the newest Luna model the runtime offers with `low` reasoning for source workers.
+4. On Codex, prefer the newest fast model the runtime offers with `low` reasoning for source workers.
    Honor an explicit user preference for this role. Check the models offered by
    the current runtime before dispatch; when the selected model is unavailable,
    use direct collection under step 3. Send a fresh, bounded task packet instead
@@ -28,7 +28,7 @@ workflow guidance, not a tool permission boundary or a measured savings claim.
    host's configured economical native worker model when one is available.
    Never silently inherit an expensive coordinator model as a cheap worker.
 5. Fast's background agent is a coordinator, not a source worker. On Codex,
-   prefer the newest Sol model the runtime offers with `medium` reasoning for that role, honoring an explicit
+   prefer the newest mid-tier model the runtime offers with `medium` reasoning for that role, honoring an explicit
    user preference for the background coordinator. Check that the selected model
    is offered by the current runtime before dispatch. On Claude Code, use the
    configured native coordination model. If the selected model or background

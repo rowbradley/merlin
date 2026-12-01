@@ -22,9 +22,9 @@ SOURCE = {
 }
 
 MANDATE = {
-    "key": "learning-paths-aug-10-demo",
-    "outcome": "Prepare the August 10 Learning Paths product-team demo packet.",
-    "scope": "August 6 transcript and current Learning Paths project evidence only.",
+    "key": "onboarding-flow-aug-10-demo",
+    "outcome": "Prepare the August 10 Onboarding Flow product-team demo packet.",
+    "scope": "August 6 transcript and current Onboarding Flow project evidence only.",
     "authority": "Read approved sources; prepare shared writes; do not create Jira work.",
     "completion": "Verified packet plus read-back of approved Linear and GitHub reconciliation.",
     "stop_conditions": "Conflict, stale authority, failed verification, or scope expansion.",
@@ -32,8 +32,8 @@ MANDATE = {
 
 CANDIDATE = {
     "kind": "commitment",
-    "title": "Prepare August 10 Learning Paths product-team demo",
-    "summary": "Sam asked Alex to present Learning Paths on August 10 and Alex accepted.",
+    "title": "Prepare August 10 Onboarding Flow product-team demo",
+    "summary": "Sam asked Alex to present Onboarding Flow on August 10 and Alex accepted.",
     "owner": "owner@example.com",
     "due_date": "2026-08-10",
     "project_scope": "example-app",
@@ -45,19 +45,19 @@ DESTINATION = {
     "operation": "create_project_and_issue",
     "target": "Example (ENG)",
     "payload": {
-        "project_name": "Learning Paths",
-        "issue_title": "Prepare August 10 Learning Paths product-team demo",
+        "project_name": "Onboarding Flow",
+        "issue_title": "Prepare August 10 Onboarding Flow product-team demo",
         "description_label": "Improvement",
         "description": (
             "Prepare the evidence-backed product-team demo described in the approved handoff.\n\n"
-            "Deliverable: `runs/qa/product-team-learning-paths-demo-2026-08-10.md`"
+            "Deliverable: `runs/qa/product-team-onboarding-flow-demo-2026-08-10.md`"
         ),
         "assignee": "owner@example.com",
         "priority": "high",
         "due_date": "2026-08-10",
-        "artifact": "runs/qa/product-team-learning-paths-demo-2026-08-10.md",
+        "artifact": "runs/qa/product-team-onboarding-flow-demo-2026-08-10.md",
     },
-    "consequence": "Creates the first shared Learning Paths product project and time-bound issue in Linear.",
+    "consequence": "Creates the first shared Onboarding Flow product project and time-bound issue in Linear.",
 }
 
 
@@ -87,7 +87,7 @@ def workspace_import_arguments():
             "projects": [
                 {
                     "id": "project-123",
-                    "name": "Learning Paths",
+                    "name": "Onboarding Flow",
                     "url": "https://linear.app/example-team/project/project-123",
                     "team_id": "team-1",
                 }
@@ -102,16 +102,16 @@ def workspace_import_arguments():
             "exclusions": ["Exclude personal, health, travel, and PTO context."],
             "projects": [
                 {
-                    "name": "Learning Paths",
+                    "name": "Onboarding Flow",
                     "summary": "Personalized learning-path product work.",
-                    "description": "Coordinate Learning Paths product decisions and design work.",
+                    "description": "Coordinate Onboarding Flow product decisions and design work.",
                     "action": "reuse",
                     "existing_project_id": "project-123",
                     "issues": [
                         {
                             "source_key": "EP-7",
                             "source_url": "https://example.atlassian.net/browse/EP-7",
-                            "title": "Learning path design",
+                            "title": "Onboarding flow design",
                             "description_label": "Design",
                             "description": (
                                 "Product-planning record curated from Jira.\n\n"
@@ -138,7 +138,7 @@ def workspace_import_arguments():
                         {
                             "source_key": "EP-12",
                             "source_url": "https://example.atlassian.net/browse/EP-12",
-                            "title": "AI Mini-game",
+                            "title": "Checklist Widget",
                             "description_label": "Experiment",
                             "description": (
                                 "Product-planning record curated from Jira.\n\n"
@@ -172,7 +172,7 @@ def workspace_import_read_back():
         "projects": [
             {
                 "id": "project-123",
-                "name": "Learning Paths",
+                "name": "Onboarding Flow",
                 "url": "https://linear.app/example-team/project/project-123",
                 "team_id": "team-1",
             },
@@ -187,12 +187,12 @@ def workspace_import_read_back():
             {
                 "id": "issue-7",
                 "identifier": "ENG-7",
-                "title": "Learning path design",
-                "description": proposals["Learning path design"]["description"].replace(
+                "title": "Onboarding flow design",
+                "description": proposals["Onboarding flow design"]["description"].replace(
                     "](https://example.atlassian.net/browse/EP-7)",
                     "](<https://example.atlassian.net/browse/EP-7>)",
                 ),
-                "url": "https://linear.app/example-team/issue/ENG-7/learning-path-design",
+                "url": "https://linear.app/example-team/issue/ENG-7/onboarding-flow-design",
                 "project_id": "project-123",
                 "team_id": "team-1",
                 "status": "In Progress",
@@ -204,12 +204,12 @@ def workspace_import_read_back():
             {
                 "id": "issue-8",
                 "identifier": "ENG-8",
-                "title": "AI Mini-game",
-                "description": proposals["AI Mini-game"]["description"].replace(
+                "title": "Checklist Widget",
+                "description": proposals["Checklist Widget"]["description"].replace(
                     "](https://example.atlassian.net/browse/EP-12)",
                     "](<https://example.atlassian.net/browse/EP-12>)",
                 ),
-                "url": "https://linear.app/example-team/issue/ENG-8/ai-mini-game",
+                "url": "https://linear.app/example-team/issue/ENG-8/checklist-widget",
                 "project_id": "project-456",
                 "team_id": "team-1",
                 "status": "In Progress",
@@ -228,7 +228,7 @@ def native_reconciliation_arguments():
     managed_description = (
         f"{human_description}\n\n"
         "<!-- merlin:brief:start -->\n"
-        "Outcome: Ship the Learning Paths alpha.\n"
+        "Outcome: Ship the Onboarding Flow alpha.\n"
         "Now: Reconcile product and delivery truth.\n"
         "Holds: Preserve human-owned context.\n"
         "Success: Linear and GitHub agree.\n"
@@ -245,7 +245,7 @@ def native_reconciliation_arguments():
             },
             {
                 "system": "linear",
-                "locator": "https://linear.app/example-team/project/learning-paths",
+                "locator": "https://linear.app/example-team/project/onboarding-flow",
                 "version": "project-updated:2026-08-07T14:59:00Z",
                 "observed_at": "2026-08-07T15:00:00Z",
             },
@@ -275,7 +275,7 @@ def native_reconciliation_arguments():
                 "connector_state": "available",
                 "permission_state": "sufficient",
                 "authority_state": "authorized",
-                "query_boundary": "Learning Paths project and its active issues",
+                "query_boundary": "Onboarding Flow project and its active issues",
                 "found_count": 8,
                 "read_count": 8,
                 "substitution": None,
@@ -287,7 +287,7 @@ def native_reconciliation_arguments():
                 "connector_state": "available",
                 "permission_state": "sufficient",
                 "authority_state": "authorized",
-                "query_boundary": "Learning Paths repository and Example Platform Execution project",
+                "query_boundary": "Onboarding Flow repository and Example Platform Execution project",
                 "found_count": 6,
                 "read_count": 6,
                 "substitution": None,
@@ -295,7 +295,7 @@ def native_reconciliation_arguments():
             },
         ],
         "proposal": {
-            "title": "Reconcile the Learning Paths operating loop",
+            "title": "Reconcile the Onboarding Flow operating loop",
             "summary": "Bring the shared product brief and delivery status in line with approved evidence.",
             "consequence": "Updates one Linear project brief, links one pull request, and sets one final GitHub Project status.",
         },
@@ -306,10 +306,10 @@ def native_reconciliation_arguments():
                 "action": "update_project_brief",
                 "target": {
                     "id": "linear-project-1",
-                    "url": "https://linear.app/example-team/project/learning-paths",
+                    "url": "https://linear.app/example-team/project/onboarding-flow",
                 },
                 "before": {"summary": "Old summary", "description": human_description},
-                "after": {"summary": "Learning Paths alpha operating truth", "description": managed_description},
+                "after": {"summary": "Onboarding Flow alpha operating truth", "description": managed_description},
                 "depends_on": [],
                 "risk": "high",
                 "consequence": "Changes the shared Linear project summary and Merlin-managed brief block.",
@@ -453,14 +453,14 @@ def verified_linear_result():
         "observed_at": "2026-08-06T21:00:00Z",
         "project": {
             "id": "project-123",
-            "name": "Learning Paths",
+            "name": "Onboarding Flow",
             "url": "https://linear.app/example-team/project/project-123",
             "team_id": "team-1",
         },
         "issue": {
             "id": "issue-456",
             "identifier": "ENG-1",
-            "title": "Prepare August 10 Learning Paths product-team demo",
+            "title": "Prepare August 10 Onboarding Flow product-team demo",
             "description": DESTINATION["payload"]["description"],
             "url": "https://linear.app/example-team/issue/ENG-1",
             "project_id": "project-123",
@@ -693,7 +693,7 @@ def test_compact_native_read_selects_summary_columns_without_manifest_or_read_ba
     assert compact["native_reconciliations"] == [
         {
             "id": prepared["native_reconciliation"]["id"],
-            "title": "Reconcile the Learning Paths operating loop",
+            "title": "Reconcile the Onboarding Flow operating loop",
             "consequence": (
                 "Updates one Linear project brief, links one pull request, and sets one final "
                 "GitHub Project status."
@@ -1820,8 +1820,8 @@ def test_begin_workspace_import_apply_rejects_a_new_matching_issue(tmp_path):
         {
             "id": "issue-7",
             "identifier": "ENG-7",
-            "title": "Learning path design",
-            "url": "https://linear.app/example-team/issue/ENG-7/learning-path-design",
+            "title": "Onboarding flow design",
+            "url": "https://linear.app/example-team/issue/ENG-7/onboarding-flow-design",
             "project_id": "project-123",
             "team_id": "team-1",
             "source_key": "EP-7",
@@ -1957,7 +1957,7 @@ def test_reconcile_workspace_import_stays_visible_on_mismatch_then_recovers(tmp_
 
     assert unknown["workspace_import"]["status"] == "unknown"
     assert unknown["workspace_import"]["reconciliation"]["mismatches"] == [
-        "issue:AI Mini-game.status"
+        "issue:Checklist Widget.status"
     ]
     assert recovered["workspace_import"]["status"] == "applied"
 
@@ -1979,7 +1979,7 @@ def test_reconcile_workspace_import_keeps_a_bad_description_label_unknown(tmp_pa
 
     assert unknown["workspace_import"]["status"] == "unknown"
     assert unknown["workspace_import"]["reconciliation"]["mismatches"] == [
-        "issue:AI Mini-game.labels"
+        "issue:Checklist Widget.labels"
     ]
 
 
@@ -2326,7 +2326,7 @@ def test_prepare_accepts_an_unassigned_unscheduled_linear_request(tmp_path):
     args["destination"]["payload"]["due_date"] = None
     args["destination"]["payload"]["description"] = (
         "Complete the path-summary design request in the linked handoff.\n\n"
-        "Deliverable: `runs/qa/product-team-learning-paths-demo-2026-08-10.md`"
+        "Deliverable: `runs/qa/product-team-onboarding-flow-demo-2026-08-10.md`"
     )
 
     result = store.prepare_context_promotion(0, **args)
@@ -2575,7 +2575,7 @@ def test_begin_apply_rejects_existing_linear_matches_without_approval(tmp_path):
     changed["project_matches"] = [
         {
             "id": "project-123",
-            "name": "Learning Paths",
+            "name": "Onboarding Flow",
             "url": "https://linear.app/example-team/project/project-123",
             "team_id": "team-1",
         }
@@ -2598,7 +2598,7 @@ def test_ensure_project_operation_reuses_one_exact_project_but_requires_a_new_is
     snapshot["project_matches"] = [
         {
             "id": "project-123",
-            "name": "Learning Paths",
+            "name": "Onboarding Flow",
             "url": "https://linear.app/example-team/project/project-123",
             "team_id": "team-1",
         }
@@ -2620,7 +2620,7 @@ def test_ensure_project_operation_rejects_a_same_named_project_from_another_team
     snapshot["project_matches"] = [
         {
             "id": "project-123",
-            "name": "Learning Paths",
+            "name": "Onboarding Flow",
             "url": "https://linear.app/example-team/project/project-123",
             "team_id": "another-team",
         }
@@ -2642,7 +2642,7 @@ def test_reconciliation_must_use_the_exact_project_bound_at_approval(tmp_path):
     snapshot["project_matches"] = [
         {
             "id": "bound-project",
-            "name": "Learning Paths",
+            "name": "Onboarding Flow",
             "url": "https://linear.app/example-team/project/bound-project",
             "team_id": "team-1",
         }

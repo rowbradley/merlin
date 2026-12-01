@@ -6,6 +6,7 @@ from pathlib import Path
 import sqlite3
 import subprocess
 import sys
+import tempfile
 
 import pytest
 
@@ -124,6 +125,45 @@ def _create_legacy_database(database: Path) -> None:
         )
     database.parent.chmod(0o755)
     database.chmod(0o644)
+
+
+def _downgrade_to_version_one(database: Path) -> None:
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "ALTER TABLE operating_settlements RENAME TO operating_settlements_v2"
+        )
+        connection.execute(
+            """
+            CREATE TABLE operating_settlements (
+                record_kind TEXT NOT NULL CHECK (record_kind IN (
+                    'native_reconciliation', 'workspace_import', 'prepared_change'
+                )),
+                record_id TEXT NOT NULL,
+                resolution TEXT NOT NULL CHECK (resolution IN ('abandoned')),
+                prior_status TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                superseded_by TEXT,
+                evidence TEXT NOT NULL,
+                settled_at TEXT NOT NULL,
+                PRIMARY KEY (record_kind, record_id)
+            )
+            """
+        )
+        connection.execute(
+            "INSERT INTO operating_settlements VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "prepared_change",
+                "old-preview",
+                "abandoned",
+                "prepared",
+                "No longer needed.",
+                None,
+                "[]",
+                NOW.isoformat(),
+            ),
+        )
+        connection.execute("DROP TABLE operating_settlements_v2")
+        connection.execute("PRAGMA user_version = 1")
 
 
 def test_existing_database_is_backed_up_before_one_transactional_migration(tmp_path: Path) -> None:
@@ -362,42 +402,7 @@ def test_version_two_migration_preserves_settlements_and_allows_superseded(
 ) -> None:
     database = tmp_path / "state" / "merlin.sqlite3"
     initialize_database(database, now=NOW)
-    with sqlite3.connect(database) as connection:
-        connection.execute(
-            "ALTER TABLE operating_settlements RENAME TO operating_settlements_v2"
-        )
-        connection.execute(
-            """
-            CREATE TABLE operating_settlements (
-                record_kind TEXT NOT NULL CHECK (record_kind IN (
-                    'native_reconciliation', 'workspace_import', 'prepared_change'
-                )),
-                record_id TEXT NOT NULL,
-                resolution TEXT NOT NULL CHECK (resolution IN ('abandoned')),
-                prior_status TEXT NOT NULL,
-                reason TEXT NOT NULL,
-                superseded_by TEXT,
-                evidence TEXT NOT NULL,
-                settled_at TEXT NOT NULL,
-                PRIMARY KEY (record_kind, record_id)
-            )
-            """
-        )
-        connection.execute(
-            "INSERT INTO operating_settlements VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                "prepared_change",
-                "old-preview",
-                "abandoned",
-                "prepared",
-                "No longer needed.",
-                None,
-                "[]",
-                NOW.isoformat(),
-            ),
-        )
-        connection.execute("DROP TABLE operating_settlements_v2")
-        connection.execute("PRAGMA user_version = 1")
+    _downgrade_to_version_one(database)
 
     migrated = initialize_database(database, now=NOW)
 
@@ -460,6 +465,144 @@ def test_manual_backup_and_explicit_restore_recover_the_pre_upgrade_database(tmp
     with sqlite3.connect(database) as connection:
         payload = json.loads(connection.execute("SELECT payload FROM merlin_state").fetchone()[0])
         assert payload["schema_version"] == 1
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 0
+
+
+def test_restore_migrates_an_older_snapshot_and_preserves_its_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(scratch))
+    database = tmp_path / "state" / "merlin.sqlite3"
+    MerlinStore(database).mark_key_documents_prompted(0)
+    expected = MerlinStore(database).read()
+    _downgrade_to_version_one(database)
+    snapshot = Path(initialize_database(database, now=NOW)["backup_path"])
+    snapshot_bytes = snapshot.read_bytes()
+    MerlinStore(database).set_user_config(expected["revision"], "zoom")
+    assert MerlinStore(database).read() != expected
+
+    restored = restore_database(database, snapshot, replace=True, now=NOW)
+
+    assert restored["database_schema_version"] == CURRENT_DATABASE_SCHEMA_VERSION
+    assert restored["integrity_check"] == "ok"
+    assert restored["snapshot"] == str(snapshot)
+    assert restored["snapshot_metadata"]["from_database_schema"] == 1
+    assert Path(restored["protective_backup_path"]).exists()
+    assert snapshot.read_bytes() == snapshot_bytes
+    assert _mode(database) == 0o600
+    assert [path.name for path in database.parent.iterdir()] == [database.name]
+    assert list(scratch.iterdir()) == []
+    reopened = initialize_database(database, now=NOW)
+    assert reopened["migrated"] is False
+    assert reopened["validation"] == "full"
+    assert MerlinStore(database).read() == expected
+    with sqlite3.connect(database) as connection:
+        assert connection.execute(
+            "SELECT resolution, reason FROM operating_settlements "
+            "WHERE record_kind = 'prepared_change' AND record_id = 'old-preview'"
+        ).fetchone() == ("abandoned", "No longer needed.")
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "ALTER TABLE operating_settlements DROP COLUMN evidence",
+        "DROP INDEX operating_previews_status_updated_idx",
+    ],
+    ids=["migration-step-fails", "migrated-schema-is-invalid"],
+)
+def test_failed_snapshot_migration_leaves_live_state_untouched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, damage: str
+) -> None:
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(scratch))
+    source = tmp_path / "source" / "merlin.sqlite3"
+    initialize_database(source, now=NOW)
+    _downgrade_to_version_one(source)
+    with sqlite3.connect(source) as connection:
+        connection.execute(damage)
+    snapshot = Path(backup_database(source, reason="transfer", now=NOW)["backup_path"])
+    database = tmp_path / "state" / "merlin.sqlite3"
+    MerlinStore(database).mark_key_documents_prompted(0)
+    live_bytes = database.read_bytes()
+
+    with pytest.raises(StorageError) as caught:
+        restore_database(
+            database,
+            snapshot,
+            replace=True,
+            now=NOW,
+            backup_directory=tmp_path / "restore-backups",
+        )
+
+    assert caught.value.code == "database_schema_invalid"
+    assert database.read_bytes() == live_bytes
+    assert [path.name for path in database.parent.iterdir()] == [database.name]
+    assert not (tmp_path / "restore-backups").exists()
+    assert list(scratch.iterdir()) == []
+
+
+@pytest.mark.parametrize("newer_payload", [False, True])
+def test_restore_names_a_snapshot_from_a_newer_schema(
+    tmp_path: Path, newer_payload: bool
+) -> None:
+    source = tmp_path / "source" / "merlin.sqlite3"
+    initialize_database(source, now=NOW)
+    with sqlite3.connect(source) as connection:
+        connection.execute(f"PRAGMA user_version = {CURRENT_DATABASE_SCHEMA_VERSION + 1}")
+    snapshot = Path(backup_database(source, reason="manual", now=NOW)["backup_path"])
+    if newer_payload:
+        with sqlite3.connect(snapshot) as connection:
+            connection.execute(
+                "INSERT INTO merlin_state VALUES (1, 1, ?)",
+                (json.dumps({"schema_version": 99}),),
+            )
+    database = tmp_path / "state" / "merlin.sqlite3"
+    MerlinStore(database).mark_key_documents_prompted(0)
+    live_bytes = database.read_bytes()
+
+    with pytest.raises(StorageError) as caught:
+        restore_database(database, snapshot, replace=True, now=NOW)
+
+    assert caught.value.code == "snapshot_schema_newer"
+    assert database.read_bytes() == live_bytes
+
+
+def test_restore_accepts_a_supported_snapshot_taken_before_a_newer_migration(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "state" / "merlin.sqlite3"
+    initialize_database(database, now=NOW)
+    snapshot = Path(backup_database(database, reason="manual", now=NOW)["backup_path"])
+    metadata_path = Path(f"{snapshot}.json")
+    metadata = json.loads(metadata_path.read_text())
+    metadata["reason"] = "schema_migration"
+    metadata["to_database_schema"] = CURRENT_DATABASE_SCHEMA_VERSION + 1
+    metadata_path.write_text(json.dumps(metadata))
+
+    restored = restore_database(database, snapshot, replace=True, now=NOW)
+
+    assert restored["database_schema_version"] == CURRENT_DATABASE_SCHEMA_VERSION
+
+
+def test_unavailable_backup_directory_is_named_and_leaves_the_database_unmigrated(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "state" / "merlin.sqlite3"
+    _create_legacy_database(database)
+    blocker = tmp_path / "not-a-directory"
+    blocker.write_text("")
+    backup_directory = blocker / "backups"
+
+    with pytest.raises(StorageError) as caught:
+        initialize_database(database, now=NOW, backup_directory=backup_directory)
+
+    assert caught.value.code == "backup_directory_unavailable"
+    assert str(backup_directory) in str(caught.value)
+    with sqlite3.connect(database) as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 0
 
 
@@ -617,3 +760,21 @@ def test_state_cli_exposes_status_migration_backup_and_explicit_restore(tmp_path
     restored = run("restore", "--snapshot", str(snapshot), "--replace")
     assert restored.returncode == 0
     assert json.loads(restored.stdout)["integrity_check"] == "ok"
+
+
+def test_a_database_holding_only_the_update_notice_table_migrates_without_a_snapshot(tmp_path: Path) -> None:
+    state_directory = tmp_path / "state"
+    state_directory.mkdir()
+    database = state_directory / "merlin.sqlite3"
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "CREATE TABLE merlin_update_notices (host TEXT PRIMARY KEY, next_check_after TEXT, "
+            "last_notified_version TEXT, next_notice_after TEXT)"
+        )
+    backups = tmp_path / "backups"
+
+    result = initialize_database(database, now=NOW, backup_directory=backups)
+
+    assert result["migrated"] is True
+    assert result["backup_path"] is None
+    assert not backups.exists() or not list(backups.iterdir())

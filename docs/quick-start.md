@@ -32,6 +32,7 @@ messages, and transcripts stay in their own systems.
 
 ## Prerequisites
 
+- macOS or Linux. Windows is not supported yet.
 - Python 3.11 or newer as `python3` on your `PATH`. The `python3` that ships
   with macOS is 3.9; install a current one with `brew install python` or from
   [python.org](https://www.python.org/downloads/).

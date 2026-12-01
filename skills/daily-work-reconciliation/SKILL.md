@@ -1,6 +1,6 @@
 ---
 name: daily-work-reconciliation
-description: Reconcile one local workday or inspect unfinished work across Codex and T3, relevant Git repositories and worktrees, GitHub, and Linear. Report verified outcomes, retained work, exact next actions, and coverage gaps. Use for a complete “what happened today” audit or requests to find, track, or revisit unfinished execution lanes. Do not use for a routine weekly or project update.
+description: Reconcile one local workday or inspect unfinished work across your agent sessions (Codex, Claude Code, or T3), relevant Git repositories and worktrees, GitHub, and Linear. Report verified outcomes, retained work, exact next actions, and coverage gaps. Use for a complete “what happened today” audit or requests to find, track, or revisit unfinished execution lanes. Do not use for a routine weekly or project update.
 ---
 
 # Daily Work Reconciliation
@@ -32,7 +32,8 @@ the inventory of unfinished work. The report is not the Merlin Now queue.
    not prove a product outcome. Do not inspect ignored file names or contents
    without authority; ignored counts affect cleanup coverage, not evidence of
    undelivered product work.
-3. Read the Codex and T3 execution evidence described below, scoped to these
+3. Read the Codex, Claude Code, and T3 execution evidence described below,
+   for the hosts the person uses, scoped to these
    repository paths and their linked worktrees. Include active, stopped,
    archived, and settled threads when they may own a retained head or dirty
    diff. Date filters select the daily activity narrative only. Exact thread
@@ -95,7 +96,7 @@ clean report is allowed only after the complete required inventory succeeds.
 ## Set the boundary
 
 1. Resolve the requested date and the user's timezone. Default to the current local calendar day and record its exact UTC start and end.
-2. Scope the daily run to the person's work, not the current repository. Obtain a bounded repository and worktree inventory from the native Codex/T3 workspace index or configured development roots, then add repositories found in root sessions, referenced branches or pull requests, and Linear activity. Do not recursively scan the entire home directory. If no bounded inventory is available, mark repository coverage partial and do not claim that nothing was lost.
+2. Scope the daily run to the person's work, not the current repository. Obtain a bounded repository and worktree inventory from the native workspace index of Codex, Claude Code, or T3, or from configured development roots, then add repositories found in root sessions, referenced branches or pull requests, and Linear activity. Do not recursively scan the entire home directory. If no bounded inventory is available, mark repository coverage partial and do not claim that nothing was lost.
 3. State the first usable checkpoint: a reconciled report plus an updated local Merlin brief when Refresh succeeds. Stop before thread settlement, cleanup, publication, or shared provider writes.
 4. Treat unavailable required evidence as a coverage gap. Continue safe reads, but label the result `Incomplete` when the gap could change the verdict.
 
@@ -121,9 +122,11 @@ not a merge. Fresh-read moving threads before the final verdict and state the
 cutoff instead of waiting indefinitely. Missing Codex evidence makes the report
 `Incomplete` when it could change intent, ownership, or the next action.
 
-### Read T3 execution activity
+### Read T3 and Claude Code execution activity
 
-1. Prefer a native T3 or task/thread read tool. If none is available, use authorized local session evidence only when the exact files are discoverable. When supported T3 execution evidence is unavailable, label the result `Incomplete`. Inspect bounded records defensively; do not bundle a parser or treat an undocumented private session schema as stable.
+T3 and Claude Code are optional sources of host session evidence beside Codex. Read each one the person uses and skip the rest. Apply these steps to every such source, reading its sessions in place of T3's where the steps say T3.
+
+1. Prefer a native T3 or task/thread read tool. If none is available, use authorized local session evidence only when the exact files are discoverable. If T3 is not installed or not in use, record it as not applicable and continue. When the person uses T3 and its execution evidence is unavailable, mark T3 coverage partial and label the result `Incomplete` when the gap could change the verdict. Inspect bounded records defensively; do not bundle a parser or treat an undocumented private session schema as stable.
 2. For the daily narrative, select sessions by latest activity inside the day boundary, not only by creation time. For unfinished-work mode, include older settled or archived sessions associated with retained work. Search across the scoped working directories, not only the current checkout.
 3. Include root user sessions. Exclude subagents, delegated workers, compaction records, and automatic checkpoint-only activity using explicit provider or session parentage. If root-versus-child status cannot be established, mark T3 coverage partial.
 4. Read each relevant root session far enough to identify its latest user request, latest material agent result, unresolved question, and lifecycle state. Newer activity overrides an older final-looking message.
@@ -197,7 +200,7 @@ Use one owner for each kind of fact:
 | Deployment state | The deployment provider for the named environment |
 | Production verification | Live acceptance evidence or production telemetry at the behavior boundary |
 | Issue status, owner, priority, and shared plan | Linear read-back |
-| Current execution, audit, or thread lifecycle | Freshest relevant root T3 activity |
+| Current execution, audit, or thread lifecycle | Freshest relevant root session activity from Codex, Claude Code, or T3 |
 | Uncommitted, branch-only, or locally preserved work | Direct git and worktree reads |
 | Meeting or message decision | Original connected source |
 | Current attention queue | Freshly committed and read-back Merlin state |

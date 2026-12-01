@@ -22,6 +22,7 @@ from .schema import (
 
 
 _UNSET = object()
+MAX_ATTEMPT_CLOCK_SKEW = timedelta(minutes=5)
 
 
 def default_database_path() -> Path:
@@ -61,20 +62,24 @@ class MerlinStore:
         if outcome == "success" and errors:
             raise MerlinError("invalid_refresh_errors", "successful refreshes cannot include errors")
         attempted = timestamp(attempted_at)
+        if attempted_at > datetime.now(timezone.utc) + MAX_ATTEMPT_CLOCK_SKEW:
+            raise MerlinError("invalid_time", "attempted_at is more than five minutes in the future")
         if outcome == "success":
             derived_items = [derive_item(item) for item in items or []]
             if len(derived_items) > MAX_ITEMS:
                 raise MerlinError("too_many_items", "a brief may contain at most six items")
+            if len({item["item_id"] for item in derived_items}) != len(derived_items):
+                raise MerlinError("duplicate_item", "each item needs a distinct subject_key or material_facts")
         else:
             validate_refresh_errors(errors or [])
             derived_items = []
 
         def update(state: dict) -> None:
-            if outcome == "success":
-                validate_coverage(
-                    coverage,
-                    state["user_config"]["primary_work_system"],
-                )
+            validate_coverage(
+                coverage,
+                outcome,
+                state["user_config"]["primary_work_system"],
+            )
             state["latest_attempt"] = {
                 "outcome": outcome,
                 "attempted_at": attempted,
@@ -92,7 +97,7 @@ class MerlinStore:
                 for item in derived_items:
                     memory = state["subjects"].setdefault(item["subject_key"], {"dispositions": {}})
                     memory["updated_at"] = attempted
-                self._prune_subjects(state)
+                self._prune_subjects(state, forget_finished=True)
 
         return self._write(base_revision, update, attempted_at)
 
@@ -162,7 +167,9 @@ class MerlinStore:
         if not isinstance(subject_key, str) or not subject_key or len(subject_key) > 300:
             raise MerlinError("invalid_prepared_context", "subject_key is missing or exceeds its limit")
         now = datetime.now(timezone.utc)
-        prepared = derive_prepared_context(context, now=now)
+        prepared = derive_prepared_context(context)
+        if _parse_timestamp(prepared["assessed_at"]) > now:
+            raise MerlinError("invalid_prepared_context", "assessed_at cannot be in the future")
 
         def update(payload: dict) -> None:
             self._validate_key_document_refs(payload, prepared["source_refs"])
@@ -503,28 +510,35 @@ class MerlinStore:
             raise MerlinError("invalid_working_record", "essential_context, decision, next_action, or source_refs exceeds its limit")
 
     @staticmethod
-    def _prune_subjects(payload: dict, preserve: set[str] | None = None) -> None:
+    def _prune_subjects(
+        payload: dict, preserve: set[str] | None = None, *, forget_finished: bool = False
+    ) -> None:
+        """Only a refresh may forget finished subjects; other writes report full memory instead."""
         subjects = payload["subjects"]
         preserve = preserve or set()
+        # A refresh's attempted_at is caller-supplied, so it cannot decide whether a snooze has ended.
+        now = datetime.now(timezone.utc)
         while len(subjects) > MAX_SUBJECTS:
             current = {
                 item["subject_key"] for item in (payload.get("brief") or {}).get("items", [])
             }
-            safe = [
+            evictable = [
                 key for key, memory in subjects.items()
                 if key not in current and key not in preserve
-                and not memory.get("dispositions")
-                and not memory.get("later_until")
-                and not memory.get("working_record")
+                and not (memory.get("later_until") and _parse_timestamp(memory["later_until"]) > now)
+                and (forget_finished or _eviction_rank(memory) == 0)
             ]
-            if not safe:
+            if not evictable:
                 raise MerlinError("subject_memory_full", "subject memory is full of protected records")
-            oldest = min(
-                safe,
-                key=lambda key: _parse_timestamp(subjects[key]["updated_at"])
-                if subjects[key].get("updated_at") else datetime.min.replace(tzinfo=timezone.utc),
+            first_to_evict = min(
+                evictable,
+                key=lambda key: (
+                    _eviction_rank(subjects[key]),
+                    _parse_timestamp(subjects[key]["updated_at"])
+                    if subjects[key].get("updated_at") else datetime.min.replace(tzinfo=timezone.utc),
+                ),
             )
-            del subjects[oldest]
+            del subjects[first_to_evict]
 
     @staticmethod
     def _preparation_projection(revision: int, payload: dict, subject_key: str, now: datetime) -> dict:
@@ -553,6 +567,17 @@ class MerlinStore:
             ),
             "later_until": memory.get("later_until"),
         }
+
+
+def _eviction_rank(memory: dict) -> int:
+    """Lower ranks are forgotten first; a subject ranks by the most valuable record it carries."""
+    if memory.get("working_record"):
+        return 3
+    if memory.get("dispositions"):
+        return 2
+    if memory.get("later_until"):
+        return 1
+    return 0
 
 
 def _parse_timestamp(value: str) -> datetime:

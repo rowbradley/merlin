@@ -641,7 +641,8 @@ def test_daily_work_reconciliation_fails_closed_at_the_risky_seams() -> None:
         "latest activity inside the day boundary",
         "Exclude subagents",
         "mark T3 coverage partial",
-        "When supported T3 execution evidence is unavailable, label the result `Incomplete`",
+        "If T3 is not installed or not in use, record it as not applicable and continue",
+        "label the result `Incomplete` when the gap could change the verdict",
         "Newer activity overrides an older final-looking message",
         "Do not limit the scan to `HEAD` or the current worktree",
         "automatic `t3 checkpoint` commits",
@@ -812,7 +813,7 @@ def test_merlin_weekly_update_contract_is_compact_and_scannable() -> None:
         "`2 major updates`",
         "`4 of 12`",
         "`3 fixes`",
-        "`~1,000 learners`",
+        "`~1,000 users`",
         "`8/12/26`",
     ):
         assert numeric_example in style
@@ -832,7 +833,7 @@ def test_merlin_weekly_update_contract_is_compact_and_scannable() -> None:
     assert "Remove citations, provenance notes, and workflow mechanics" in style
 
 
-def test_merlin_repository_is_a_private_git_marketplace() -> None:
+def test_merlin_repository_declares_one_local_plugin_marketplace() -> None:
     root = Path(__file__).parents[1]
     marketplace = json.loads(
         (root / ".agents" / "plugins" / "marketplace.json").read_text()
