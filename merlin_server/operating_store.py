@@ -2285,20 +2285,22 @@ class OperatingStore:
 
     @staticmethod
     def _assert_native_proof_is_fresh(
-        operation: dict, read_back: dict, results: dict, approval: dict, revision: int
+        record: dict, operation_id: str, read_back: dict, revision: int
     ) -> None:
-        """A proof must postdate everything that could have preceded the write it rules out."""
-        retained = results[operation["id"]]["read_backs"]
-        # The write could only be sent once its dependencies were recorded, so an earlier read proves nothing.
-        preceding = [retained, *(results[dependency]["read_backs"] for dependency in operation["depends_on"])]
-        lower_bound = max(
-            datetime.fromisoformat(evidence["observed_at"])
-            for evidence in [approval[operation["id"]], *(history[-1] for history in preceding if history)]
-        )
-        if datetime.fromisoformat(read_back["observed_at"]) <= lower_bound:
+        """A settlement proof must be newer than every read the record retains."""
+        application = record["application"]
+        # A write can only follow the whole approval and the recorded results of the operations before
+        # it. Comparing against all retained evidence covers every dependency chain without walking it.
+        retained = [
+            *application["source_versions"],
+            *application["target_observations"],
+            *(read for result in application["operations"] for read in result["read_backs"]),
+        ]
+        latest = max(datetime.fromisoformat(evidence["observed_at"]) for evidence in retained)
+        if datetime.fromisoformat(read_back["observed_at"]) <= latest:
             raise OperatingError(
                 "stale_read_back",
-                f"the read-back for {operation['id']} must be newer than its retained and dependency evidence",
+                f"the read-back for {operation_id} must be newer than every read this record retains",
                 current_revision=revision,
             )
 
@@ -2306,10 +2308,6 @@ class OperatingStore:
     def _prove_native_write_did_not_land(cls, record: dict, observations: list[dict], revision: int) -> list[dict]:
         operations = {operation["id"]: operation for operation in record["operations"]}
         results = {result["operation_id"]: result for result in record["application"]["operations"]}
-        approval = {
-            observation["operation_id"]: observation
-            for observation in record["application"]["target_observations"]
-        }
         supplied = {observation["operation_id"]: observation["read_back"] for observation in observations}
         # A pending operation may have been sent before a crash, so it needs proof too.
         unresolved = [operation_id for operation_id, result in results.items() if result["outcome"] != "applied"]
@@ -2330,7 +2328,7 @@ class OperatingStore:
         for operation_id in unresolved:
             operation = operations[operation_id]
             read_back = supplied[operation_id]
-            cls._assert_native_proof_is_fresh(operation, read_back, results, approval, revision)
+            cls._assert_native_proof_is_fresh(record, operation_id, read_back, revision)
             if read_back["error"] is not None:
                 raise OperatingError(
                     "observation_inconclusive",
@@ -2376,10 +2374,6 @@ class OperatingStore:
             result["operation_id"]: result
             for result in record["application"]["operations"]
         }
-        approval = {
-            observation["operation_id"]: observation
-            for observation in record["application"]["target_observations"]
-        }
         supplied = {
             observation["operation_id"]: observation["read_back"]
             for observation in observations
@@ -2414,7 +2408,7 @@ class OperatingStore:
         for operation_id in unresolved:
             operation = operations[operation_id]
             read_back = supplied[operation_id]
-            cls._assert_native_proof_is_fresh(operation, read_back, results, approval, revision)
+            cls._assert_native_proof_is_fresh(record, operation_id, read_back, revision)
             if read_back["error"] is not None:
                 raise OperatingError(
                     "observation_inconclusive",

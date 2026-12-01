@@ -3724,3 +3724,74 @@ def test_approved_native_reconciliation_whose_target_moved_on_is_superseded_with
     assert settled["native_reconciliation"]["status"] == "superseded"
     assert settled["native_reconciliation"]["settlement"]["prior_status"] == "approved"
 
+
+def test_abandoning_needs_proof_newer_than_every_read_the_record_retains(tmp_path):
+    store = OperatingStore(tmp_path / "merlin.sqlite3")
+    arguments = checkout_reconciliation_arguments()
+    first = arguments["operations"][0]
+    second = {
+        **deepcopy(first),
+        "id": "linear-eng-40-checkout",
+        "target": {"id": "ENG-40", "url": "https://linear.app/example-team/issue/ENG-40/example-issue"},
+        "depends_on": [first["id"]],
+    }
+    third = {
+        **deepcopy(first),
+        "id": "linear-eng-41-checkout",
+        "target": {"id": "ENG-41", "url": "https://linear.app/example-team/issue/ENG-41/example-issue"},
+        "depends_on": [second["id"]],
+    }
+    arguments["operations"] += [second, third]
+    prepared = store.prepare_native_reconciliation(0, **arguments)
+    native_id = prepared["native_reconciliation"]["id"]
+    approved = _approve(store, arguments, prepared)
+    failed = {**native_operation_read_back(arguments, first["id"], observed_at="2026-08-07T15:11:00Z"), "error": "timeout"}
+    unknown = store.record_native_reconciliation_operation(approved["revision"], native_id, first["id"], failed)
+    fresh = [_native_before_state(first), _native_before_state(second)]
+    read_before_the_first_result = _native_before_state(third, observed_at="2026-08-07T15:06:00Z")
+
+    with pytest.raises(OperatingError) as stale:
+        store.settle_operating_record(
+            unknown["revision"], "native_reconciliation", native_id, "abandoned", "Old.",
+            observations=[*fresh, read_before_the_first_result],
+        )
+    assert stale.value.code == "stale_read_back"
+
+    settled = store.settle_operating_record(
+        unknown["revision"], "native_reconciliation", native_id, "abandoned", "Old.",
+        observations=[*fresh, _native_before_state(third)],
+    )
+    assert settled["native_reconciliation"]["status"] == "abandoned"
+
+
+def test_abandoning_an_approved_record_needs_proof_newer_than_its_whole_approval(tmp_path):
+    store = OperatingStore(tmp_path / "merlin.sqlite3")
+    arguments = checkout_reconciliation_arguments()
+    first = arguments["operations"][0]
+    second = {
+        **deepcopy(first),
+        "id": "linear-eng-40-checkout",
+        "target": {"id": "ENG-40", "url": "https://linear.app/example-team/issue/ENG-40/example-issue"},
+        "depends_on": [first["id"]],
+    }
+    arguments["operations"].append(second)
+    prepared = store.prepare_native_reconciliation(0, **arguments)
+    native_id = prepared["native_reconciliation"]["id"]
+    observations = native_target_observations(arguments)
+    observations[0]["observed_at"] = "2026-08-07T15:08:00Z"
+    fresh_versions = deepcopy(arguments["source_versions"])
+    for source in fresh_versions:
+        source["observed_at"] = "2026-08-07T15:05:00Z"
+    approved = store.begin_native_reconciliation_apply(
+        prepared["revision"], native_id, native_id, prepared["native_reconciliation"]["manifest_hash"],
+        fresh_versions, observations,
+    )
+    read_before_approval_finished = _native_before_state(second, observed_at="2026-08-07T15:06:00Z")
+
+    with pytest.raises(OperatingError) as stale:
+        store.settle_operating_record(
+            approved["revision"], "native_reconciliation", native_id, "abandoned", "Old.",
+            observations=[_native_before_state(first), read_before_approval_finished],
+        )
+    assert stale.value.code == "stale_read_back"
+

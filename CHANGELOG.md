@@ -55,8 +55,8 @@ dated version section and use them as the source for the GitHub release note.
   before-state read for every operation. Abandoning an unknown one now requires
   a read for its pending operations too. A pending operation may already have
   been sent before an interruption, so abandoning it without a read and
-  preparing it again could have repeated the change. A read for an operation
-  that waited on another must be newer than that dependency's recorded result.
+  preparing it again could have repeated the change. Each read must be newer
+  than every read the record already holds.
   An approved reconciliation whose target has since moved to a third state can
   be settled as superseded with the same reads.
 - Snapshots at database schema 1, including the automatic snapshot taken before
