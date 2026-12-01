@@ -1874,7 +1874,8 @@ def _write_message(message: dict[str, Any]) -> None:
 
 
 def run_stdio() -> None:
-    sys.stdout.reconfigure(encoding="utf-8")
+    # UTF-8 cannot encode an unpaired surrogate; backslashreplace writes it as a JSON escape.
+    sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
     for line in sys.stdin.buffer:
         if not line.strip():
             continue

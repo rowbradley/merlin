@@ -19,6 +19,8 @@ dated version section and use them as the source for the GitHub release note.
 - Merlin reads and writes UTF-8 whatever the system locale is, so accented
   letters, emoji, and other non-ASCII text no longer stop the server or get
   saved incorrectly.
+- A response that contains a broken Unicode character, such as half of an emoji
+  in a request `id`, no longer stops the server.
 - Tool calls with an unknown input now return `invalid_tool_input` listing the
   allowed fields instead of an internal server error. A `base_revision` that is
   not an integer returns the same error. Previously a string could never match

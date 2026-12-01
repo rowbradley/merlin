@@ -2402,6 +2402,30 @@ def test_stdio_is_utf8_regardless_of_locale(tmp_path, environment, escaped_input
     assert response["result"]["structuredContent"]["attention_items"][0]["title"] == title
 
 
+@pytest.mark.parametrize(
+    "request_fields",
+    [
+        {"id": "\ud83d", "method": "ping"},
+        {
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "read_merlin", "arguments": {"\ud83d": 1}},
+        },
+    ],
+    ids=["request-id", "unknown-field"],
+)
+def test_unpaired_surrogate_in_a_response_keeps_the_server_running(
+    tmp_path, request_fields
+) -> None:
+    request = json.dumps({"jsonrpc": "2.0", **request_fields}).encode()
+
+    response, follow_up = exchange_stdio_lines(tmp_path, [request, ping(2)])
+
+    assert response["id"] == request_fields["id"]
+    assert "\ud83d" in json.dumps(response, ensure_ascii=False)
+    assert follow_up == {"jsonrpc": "2.0", "id": 2, "result": {}}
+
+
 @pytest.mark.anyio
 @pytest.mark.parametrize(
     ("tool", "arguments", "unknown", "allowed"),
