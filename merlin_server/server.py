@@ -1075,21 +1075,39 @@ def _key_document_full_context(document: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+FULL_BRIEF_ONE_LINE_FIELDS = ("attention_kind", "record_id", "title", "status")
+FULL_BRIEF_READ_MORE = (
+    "Entries without full_brief_context are one-line. Read the rest with "
+    'read_merlin scope "backlog" (offset pages backlog_items) or scope "brief" '
+    "(offset pages the current attention_items). Read one record by its "
+    'record_id: scope "item" for a brief item, read_merlin_operating_state '
+    "for an operating record."
+)
+
+
+def _largest_fitting(count: int, fits: Callable[[int], bool]) -> int:
+    low, high = 0, count
+    while low < high:
+        middle = (low + high + 1) // 2
+        if fits(middle):
+            low = middle
+        else:
+            high = middle - 1
+    return low
+
+
 def _full_brief_projection(
     projection: dict[str, Any],
     brief_projection: dict[str, Any],
     operating_store: OperatingStore,
     operating_revision: int,
 ) -> dict[str, Any]:
-    record_count = len(projection["attention_items"]) + len(
-        projection.get("attention_backlog", [])
-    )
-    if record_count > FULL_BRIEF_RECORD_LIMIT:
-        raise MerlinError(
-            "full_brief_too_large",
-            "the complete full brief has too many unresolved records",
-            current_revision=projection["revision"],
-        )
+    current = projection["attention_items"]
+    backlog = projection.get("attention_backlog", [])
+    # Presented order keeps current attention first, with approved and unknown
+    # operating records ahead of prepared ones, and backlog last. Full context
+    # goes to the earliest records; the rest become one-line entries.
+    ordered = [*current, *backlog]
     brief_items = {
         item["item_id"]: item for item in brief_projection["visible_items"]
     }
@@ -1152,18 +1170,8 @@ def _full_brief_projection(
         contexts[cache_key] = context
         return context
 
-    attention_items = [
-        {**item, "full_brief_context": context_for(item)}
-        for item in projection["attention_items"]
-    ]
-    backlog_items = []
-    for item in projection.get("attention_backlog", []):
-        context = context_for(item)
-        context = {
-            **context,
-            "state": {**context["state"], "needs_user": False},
-        }
-        backlog_items.append({**item, "full_brief_context": context})
+    for item in ordered[:FULL_BRIEF_RECORD_LIMIT]:
+        context_for(item)
     final_operating_revision = operating_store.read_compact()["revision"]
     if final_operating_revision != operating_revision:
         raise OperatingError(
@@ -1180,46 +1188,72 @@ def _full_brief_projection(
         )
     brief = projection.get("brief")
     key_documents = projection.get("key_documents", [])
-    full_projection = {
-        "projection_version": PROJECTION_VERSION,
-        "revision": projection["revision"],
-        "operating_revision": operating_revision,
-        "brief": (
-            {
-                "generated_at": brief["generated_at"],
-                "coverage": _bounded_coverage(brief["coverage"]),
+
+    def record_entry(index: int, full_count: int) -> dict[str, Any]:
+        item = ordered[index]
+        if index >= full_count:
+            return {field: item[field] for field in FULL_BRIEF_ONE_LINE_FIELDS}
+        context = context_for(item)
+        if index >= len(current):
+            context = {**context, "state": {**context["state"], "needs_user": False}}
+        return {**item, "full_brief_context": context}
+
+    def compose(full_count: int, listed_count: int) -> dict[str, Any]:
+        entries = [record_entry(index, full_count) for index in range(listed_count)]
+        listed_current = min(len(current), listed_count)
+        attention_items = entries[:listed_current]
+        backlog_items = entries[listed_current:]
+        full_projection = {
+            "projection_version": PROJECTION_VERSION,
+            "revision": projection["revision"],
+            "operating_revision": operating_revision,
+            "brief": (
+                {
+                    "generated_at": brief["generated_at"],
+                    "coverage": _bounded_coverage(brief["coverage"]),
+                }
+                if brief is not None
+                else None
+            ),
+            "latest_attempt": _bounded_latest_attempt(projection.get("latest_attempt")),
+            "user_config": projection["user_config"],
+            "backup_status": projection["backup_status"],
+            "attention_items": attention_items,
+            "attention_count": len(current),
+            "attention_offset": 0,
+            "attention_overflow_count": len(current) - len(attention_items),
+            "attention_backlog_count": len(backlog),
+            "backlog_items": backlog_items,
+            "backlog_count": len(backlog),
+            "backlog_offset": 0,
+            "backlog_overflow_count": len(backlog) - len(backlog_items),
+            "key_documents_count": len(key_documents),
+            "key_documents_setup_offer_due": not key_documents
+            and projection.get("key_documents_prompted_at") is None,
+            "all_clear": projection["all_clear"],
+            "full_brief_complete": listed_count == len(ordered),
+        }
+        if full_count < len(ordered):
+            full_projection["full_brief_shortened"] = {
+                "full_context_count": full_count,
+                "one_line_count": listed_count - full_count,
+                "omitted_count": len(ordered) - listed_count,
+                "read_more": FULL_BRIEF_READ_MORE,
             }
-            if brief is not None
-            else None
-        ),
-        "latest_attempt": _bounded_latest_attempt(projection.get("latest_attempt")),
-        "user_config": projection["user_config"],
-        "backup_status": projection["backup_status"],
-        "attention_items": attention_items,
-        "attention_count": len(attention_items),
-        "attention_offset": 0,
-        "attention_overflow_count": 0,
-        "attention_backlog_count": len(backlog_items),
-        "backlog_items": backlog_items,
-        "backlog_count": len(backlog_items),
-        "backlog_offset": 0,
-        "backlog_overflow_count": 0,
-        "key_documents_count": len(key_documents),
-        "key_documents_setup_offer_due": not key_documents
-        and projection.get("key_documents_prompted_at") is None,
-        "all_clear": projection["all_clear"],
-        "full_brief_complete": True,
-    }
-    response_size = len(
-        json.dumps(full_projection, sort_keys=True, separators=(",", ":"))
+        return full_projection
+
+    def fits(full_projection: dict[str, Any]) -> bool:
+        size = len(json.dumps(full_projection, sort_keys=True, separators=(",", ":")))
+        return size <= FULL_BRIEF_RESPONSE_LIMIT
+
+    total = len(ordered)
+    full_count = _largest_fitting(
+        min(total, FULL_BRIEF_RECORD_LIMIT), lambda count: fits(compose(count, total))
     )
-    if response_size > FULL_BRIEF_RESPONSE_LIMIT:
-        raise MerlinError(
-            "full_brief_too_large",
-            "the complete full brief exceeds the safe response budget",
-            current_revision=projection["revision"],
-        )
-    return full_projection
+    listed_count = total
+    if full_count == 0 and not fits(compose(0, total)):
+        listed_count = _largest_fitting(total, lambda count: fits(compose(0, count)))
+    return compose(full_count, listed_count)
 
 
 def _with_current_attention(brief_projection: dict[str, Any]) -> dict[str, Any]:

@@ -1646,61 +1646,202 @@ async def test_read_merlin_full_scope_includes_every_current_and_backlog_record_
     assert "private transcript body" not in serialized
 
 
+def one_line_entries(projection: dict) -> list[dict]:
+    return [
+        item
+        for item in [*projection["attention_items"], *projection["backlog_items"]]
+        if "full_brief_context" not in item
+    ]
+
+
 @pytest.mark.anyio
-async def test_read_merlin_full_scope_fails_closed_at_size_and_record_limits(
+async def test_read_merlin_full_scope_shortens_sixty_records_without_dropping_any(
     tmp_path,
 ) -> None:
     transcript = tmp_path / "private-transcript.txt"
     transcript.write_text("private transcript body", encoding="utf-8")
+    brief_candidates = []
+    for index in range(6):
+        entry = candidate()
+        entry.update({"subject_key": f"brief-subject-{index}", "title": f"Brief item {index}"})
+        brief_candidates.append(entry)
     revision = 0
 
     async with merlin_session(tmp_path) as session:
-        for index in range(24):
+        committed = await session.call_tool(
+            "commit_refresh",
+            {
+                "base_revision": 0,
+                "outcome": "success",
+                "attempted_at": NOW,
+                "coverage": complete_coverage(),
+                "items": brief_candidates,
+            },
+        )
+        assert result_is_error(committed) is False
+        for index in range(54):
             arguments = promotion_arguments(transcript)
             arguments["base_revision"] = revision
             arguments["mandate"]["key"] = f"full-limit-preview-{index}"
             arguments["candidate"].update(
-                {
-                    "title": f"{index}-" + "t" * 495,
-                    "summary": "s" * 2_000,
-                    "project_scope": "p" * 500,
-                }
+                {"title": f"Prepared item {index}", "summary": "s" * 2_000, "project_scope": "p" * 500}
             )
-            arguments["destination"].update(
-                {
-                    "consequence": "c" * 2_000,
-                    "payload": {
-                        **arguments["destination"]["payload"],
-                        "project_name": "P" * 500,
-                        "issue_title": f"{index}-" + "i" * 495,
-                    },
-                }
-            )
+            arguments["destination"]["payload"]["issue_title"] = f"Prepared issue {index}"
             prepared = await session.call_tool("prepare_context_promotion", arguments)
             assert result_is_error(prepared) is False
             revision = result_structured_content(prepared)["revision"]
+        full = await session.call_tool("read_merlin", {"scope": "full"})
 
-        oversized = await session.call_tool("read_merlin", {"scope": "full"})
+    assert result_is_error(full) is False
+    projection = result_structured_content(full)
+    entries = [*projection["attention_items"], *projection["backlog_items"]]
+    shortened = projection["full_brief_shortened"]
+    assert len(json.dumps(projection, sort_keys=True, separators=(",", ":"))) <= 25_000
+    assert sorted(item["title"] for item in entries) == sorted(
+        [*(f"Brief item {index}" for index in range(6)),
+         *(f"Prepared item {index}" for index in range(54))]
+    )
+    assert [item["attention_kind"] for item in projection["attention_items"][:6]] == ["brief_item"] * 6
+    assert all("full_brief_context" in item for item in projection["attention_items"][:6])
+    assert 6 < shortened["full_context_count"] <= 24
+    assert shortened["full_context_count"] + shortened["one_line_count"] == 60
+    assert shortened["omitted_count"] == 0
+    assert 'scope "backlog"' in shortened["read_more"]
+    assert projection["full_brief_complete"] is True
+    assert len(one_line_entries(projection)) == shortened["one_line_count"]
+    assert all(
+        set(item) == {"attention_kind", "record_id", "title", "status"}
+        for item in one_line_entries(projection)
+    )
 
-        extra = promotion_arguments(transcript)
-        extra["base_revision"] = revision
-        extra["mandate"]["key"] = "full-limit-preview-24"
-        extra["candidate"]["title"] = "Prepared item 24"
-        extra["destination"]["payload"]["issue_title"] = "Prepared issue 24"
-        prepared = await session.call_tool("prepare_context_promotion", extra)
-        assert result_is_error(prepared) is False
-        too_many = await session.call_tool("read_merlin", {"scope": "full"})
 
-    assert result_is_error(oversized) is True
-    assert result_structured_content(oversized)["error"] == {
-        "code": "full_brief_too_large",
-        "message": "the complete full brief exceeds the safe response budget",
+@pytest.mark.anyio
+async def test_read_merlin_full_scope_keeps_approved_and_unknown_context_over_newer_prepared(
+    tmp_path,
+) -> None:
+    transcript = tmp_path / "private-transcript.txt"
+    transcript.write_text("private transcript body", encoding="utf-8")
+    native_arguments = native_reconciliation_arguments()
+    operation = native_arguments["operations"][0]
+
+    async with merlin_session(tmp_path) as session:
+        first = await session.call_tool("prepare_context_promotion", promotion_arguments(transcript))
+        preview_id = result_structured_content(first)["preview"]["id"]
+        approved_preview = await session.call_tool(
+            "begin_context_promotion_apply",
+            {
+                "base_revision": result_structured_content(first)["revision"],
+                "preview_id": preview_id,
+                "destination_snapshot": empty_linear_snapshot(),
+            },
+        )
+        unknown = await session.call_tool(
+            "reconcile_context_promotion",
+            {
+                "base_revision": result_structured_content(approved_preview)["revision"],
+                "preview_id": preview_id,
+                "read_back": {
+                    "observed_at": "2026-08-06T21:00:00Z",
+                    "project": None,
+                    "issue": None,
+                    "error": "Linear result was inconclusive.",
+                },
+            },
+        )
+        native_arguments["base_revision"] = result_structured_content(unknown)["revision"]
+        native = await session.call_tool("prepare_native_reconciliation", native_arguments)
+        native_record = result_structured_content(native)["native_reconciliation"]
+        approved_native = await session.call_tool(
+            "begin_native_reconciliation_apply",
+            {
+                "base_revision": result_structured_content(native)["revision"],
+                "native_reconciliation_id": native_record["id"],
+                "approved_native_reconciliation_id": native_record["id"],
+                "manifest_hash": native_record["manifest_hash"],
+                "source_versions": [
+                    dict(native_arguments["source_versions"][0], observed_at="2026-08-07T15:05:00Z")
+                ],
+                "target_observations": [
+                    {
+                        "operation_id": operation["id"],
+                        "observed_at": "2026-08-07T15:06:00Z",
+                        "target": operation["target"],
+                        "values": operation["before"],
+                    }
+                ],
+            },
+        )
+        revision = result_structured_content(approved_native)["revision"]
+        for index in range(30):
+            arguments = promotion_arguments(transcript)
+            arguments["base_revision"] = revision
+            arguments["mandate"]["key"] = f"newer-prepared-{index}"
+            arguments["candidate"]["title"] = f"Newer prepared {index}"
+            arguments["destination"]["payload"]["issue_title"] = f"Newer issue {index}"
+            prepared = await session.call_tool("prepare_context_promotion", arguments)
+            assert result_is_error(prepared) is False
+            revision = result_structured_content(prepared)["revision"]
+        full = await session.call_tool("read_merlin", {"scope": "full"})
+
+    projection = result_structured_content(full)
+    leading = projection["attention_items"][:2]
+    assert [item["status"] for item in leading] == ["unknown", "approved"]
+    assert all("full_brief_context" in item for item in leading)
+    shortened = one_line_entries(projection)
+    assert len(shortened) == 8
+    assert {item["status"] for item in shortened} == {"prepared"}
+
+
+def test_read_merlin_full_scope_keeps_as_many_one_line_entries_as_fit(monkeypatch) -> None:
+    items = [
+        {
+            "item_id": f"item-{index}",
+            "subject_key": f"subject-{index}",
+            "title": f"Brief item {index} " + "t" * 150,
+            "why_now": "Now",
+            "next_action": "Act",
+        }
+        for index in range(60)
+    ]
+    projection = {
+        "revision": 1,
+        "brief": None,
+        "latest_attempt": None,
+        "user_config": {
+            "canonical_meeting_content_source": None,
+            "primary_work_system": None,
+            "backup": None,
+        },
+        "backup_status": {"due": False},
+        "visible_items": items,
+        "key_documents": [],
+        "key_documents_prompted_at": None,
+        "all_clear": False,
     }
-    assert result_is_error(too_many) is True
-    assert result_structured_content(too_many)["error"] == {
-        "code": "full_brief_too_large",
-        "message": "the complete full brief has too many unresolved records",
-    }
+
+    class BriefStore:
+        def read(self, *, scope, item_id=None):
+            return projection
+
+    class OperatingStore:
+        def read_compact(self):
+            return {"revision": 1, "previews": [], "workspace_imports": [], "native_reconciliations": []}
+
+    monkeypatch.setattr(server_module, "_store", lambda: BriefStore())
+    monkeypatch.setattr(server_module, "_operating_store", lambda: OperatingStore())
+    monkeypatch.setattr(server_module, "FULL_BRIEF_RESPONSE_LIMIT", 6_000)
+
+    result = server_module.read_merlin(scope="full")
+
+    content = result["structuredContent"]
+    shortened = content["full_brief_shortened"]
+    assert len(json.dumps(content, sort_keys=True, separators=(",", ":"))) <= 6_000
+    assert shortened["full_context_count"] == 0
+    assert 0 < shortened["one_line_count"] < 60
+    assert shortened["one_line_count"] + shortened["omitted_count"] == 60
+    assert len(content["attention_items"]) == shortened["one_line_count"]
+    assert content["attention_overflow_count"] == shortened["omitted_count"]
+    assert content["full_brief_complete"] is False
 
 
 @pytest.mark.parametrize("changed_store", ["operating", "brief"])
