@@ -504,25 +504,28 @@ class MerlinStore:
     def _prune_subjects(payload: dict, preserve: set[str] | None = None) -> None:
         subjects = payload["subjects"]
         preserve = preserve or set()
+        # A refresh's attempted_at is caller-supplied, so it cannot decide whether a snooze has ended.
+        now = datetime.now(timezone.utc)
         while len(subjects) > MAX_SUBJECTS:
             current = {
                 item["subject_key"] for item in (payload.get("brief") or {}).get("items", [])
             }
-            safe = [
+            evictable = [
                 key for key, memory in subjects.items()
                 if key not in current and key not in preserve
-                and not memory.get("dispositions")
-                and not memory.get("later_until")
-                and not memory.get("working_record")
+                and not (memory.get("later_until") and _parse_timestamp(memory["later_until"]) > now)
             ]
-            if not safe:
+            if not evictable:
                 raise MerlinError("subject_memory_full", "subject memory is full of protected records")
-            oldest = min(
-                safe,
-                key=lambda key: _parse_timestamp(subjects[key]["updated_at"])
-                if subjects[key].get("updated_at") else datetime.min.replace(tzinfo=timezone.utc),
+            first_to_evict = min(
+                evictable,
+                key=lambda key: (
+                    _eviction_rank(subjects[key]),
+                    _parse_timestamp(subjects[key]["updated_at"])
+                    if subjects[key].get("updated_at") else datetime.min.replace(tzinfo=timezone.utc),
+                ),
             )
-            del subjects[oldest]
+            del subjects[first_to_evict]
 
     @staticmethod
     def _preparation_projection(revision: int, payload: dict, subject_key: str, now: datetime) -> dict:
@@ -551,6 +554,17 @@ class MerlinStore:
             ),
             "later_until": memory.get("later_until"),
         }
+
+
+def _eviction_rank(memory: dict) -> int:
+    """Lower ranks are forgotten first; a working record outranks any other state on its subject."""
+    if memory.get("working_record"):
+        return 3
+    if memory.get("later_until"):
+        return 1
+    if memory.get("dispositions"):
+        return 2
+    return 0
 
 
 def _parse_timestamp(value: str) -> datetime:
