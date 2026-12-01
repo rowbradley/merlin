@@ -1840,6 +1840,7 @@ def _write_message(message: dict[str, Any]) -> None:
 
 
 def run_stdio() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
     for line in sys.stdin.buffer:
         if not line.strip():
             continue

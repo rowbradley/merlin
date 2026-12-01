@@ -2363,6 +2363,44 @@ def test_malformed_later_line_does_not_reuse_the_previous_request_id(
     assert follow_up == {"jsonrpc": "2.0", "id": 42, "result": {}}
 
 
+@pytest.mark.parametrize("escaped_input", [True, False], ids=["escaped-input", "raw-input"])
+@pytest.mark.parametrize(
+    "environment",
+    [
+        {"PYTHONIOENCODING": "cp1252"},
+        {"LC_ALL": "C", "PYTHONCOERCECLOCALE": "0", "PYTHONUTF8": "0", "PYTHONIOENCODING": ""},
+    ],
+    ids=["cp1252", "c-locale"],
+)
+def test_stdio_is_utf8_regardless_of_locale(tmp_path, environment, escaped_input) -> None:
+    title = "Review the Zürich plan 計画 🔥"
+    request = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+            "name": "commit_refresh",
+            "arguments": {
+                "base_revision": 0,
+                "outcome": "success",
+                "attempted_at": NOW,
+                "coverage": complete_coverage(),
+                "items": [{**candidate(), "title": title}],
+            },
+        },
+    }
+
+    [response] = exchange_stdio_lines(
+        tmp_path,
+        [json.dumps(request, ensure_ascii=escaped_input).encode("utf-8")],
+        **environment,
+    )
+
+    stored = MerlinStore(tmp_path / "state" / "merlin.sqlite3").read()
+    assert stored["visible_items"][0]["title"] == title
+    assert response["result"]["structuredContent"]["attention_items"][0]["title"] == title
+
+
 def test_all_clear_requires_the_read_merlin_projection() -> None:
     skill = (Path(__file__).parents[1] / "skills" / "merlin" / "SKILL.md").read_text()
 

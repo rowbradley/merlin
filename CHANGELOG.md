@@ -16,6 +16,9 @@ dated version section and use them as the source for the GitHub release note.
 - A malformed input line now returns a JSON-RPC parse error (`-32700`) with a
   null `id`, and Merlin keeps running. Previously it could stop the server or
   be answered with the previous request's `id`.
+- Merlin reads and writes UTF-8 whatever the system locale is, so accented
+  letters, emoji, and other non-ASCII text no longer stop the server or get
+  saved incorrectly.
 
 ## 0.21.0 - 2026-10-08
 
