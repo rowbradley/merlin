@@ -11,6 +11,24 @@ dated version section and use them as the source for the GitHub release note.
 
 ## Unreleased
 
+### Fixed
+
+- Abandoning an approved native reconciliation now requires a fresh
+  before-state read for every operation. Abandoning an unknown one now requires
+  a read for its pending operations too. A pending operation may already have
+  been sent before an interruption, so abandoning it without a read and
+  preparing it again could have repeated the change.
+- An unknown workspace import can now be abandoned when a fresh, complete
+  Linear read matches its approved before-state. Previously it could only leave
+  attention as applied. An approved import must still be reconciled first.
+- Settling an unknown prepared change now rejects a read that is not newer than
+  its approval snapshot and every retained read.
+- Preparing a change whose earlier record was abandoned or superseded now
+  creates a new record that needs its own approval. Previously Merlin returned
+  the settled record, which could not be applied. Approval cannot refer to a
+  settled record. Every read it relies on must be newer than any read that
+  settled an earlier record of the same change.
+
 ## 0.21.0 - 2026-10-08
 
 ### Fixed
