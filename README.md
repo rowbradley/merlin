@@ -127,10 +127,8 @@ Merlin ships one shared release through native Codex and Claude packaging. Insta
   change global host settings.
 - After a Codex update, start another task or session. After a Claude update,
   run `/reload-plugins` or start another session before using Merlin again.
-- To develop Merlin, install it from a local checkout with
-  `codex plugin marketplace add <path-to-checkout>` and
-  `codex plugin add merlin@merlin --json`. That install remains local. When its
-  source manifest changes, `$merlin-update` reinstalls the same plugin ID into
+- A Codex development install from a local checkout remains local. When its
+  source manifest changes, `$merlin-update` reinstalls that same plugin ID into
   the managed cache; it never pulls or edits the checkout.
 - [GitHub issues](https://github.com/rowbradley/merlin/issues) record public
   outcomes, current focus, holds, and success criteria.
