@@ -2823,7 +2823,10 @@ def test_skill_onboards_and_applies_a_linear_primary_work_system() -> None:
     assert "Should Merlin use Linear as your primary work system?" in skill
     assert "A background Refresh must not choose for the user" in skill
     assert "query Linear first with its native connector" in skill
-    assert "Linear, Calendar, Gmail, and Slack are required sources for this configuration" in skill
+    assert "Which of Calendar, Gmail, and Slack do you use? If you don't say, Merlin uses all three." in skill
+    assert "An unanswered source question never blocks Refresh." in skill
+    assert "Never change `refresh_sources` because a connector is missing or a read failed." in skill
+    assert "plus Linear when `primary_work_system` is `linear`. Read only those sources." in skill
     assert "A newer message does not outrank ready Linear work merely because it is recent." in skill
     assert "Work waiting on another owner stays visible, but it does not become Now" in skill
 
@@ -2987,6 +2990,7 @@ async def test_user_config_round_trips_through_the_server_and_every_read_scope(t
             "canonical_meeting_content_source": "granola",
             "primary_work_system": "linear",
             "backup": backup,
+            "refresh_sources": None,
         }
         assert configured.structuredContent["backup_status"]["due"] is True
         assert configured.structuredContent["maintenance_actions"] == ["backup"]
@@ -3016,6 +3020,7 @@ async def test_user_config_round_trips_through_the_server_and_every_read_scope(t
                 "canonical_meeting_content_source": "granola",
                 "primary_work_system": "linear",
                 "backup": backup,
+                "refresh_sources": None,
             }
             assert read.structuredContent["backup_status"]["reason"] == "current"
 
@@ -3025,6 +3030,56 @@ async def test_user_config_round_trips_through_the_server_and_every_read_scope(t
         )
         assert stale.isError is True
         assert stale.structuredContent["error"]["code"] == "revision_conflict"
+
+
+@pytest.mark.anyio
+async def test_refresh_sources_round_trip_through_the_server_and_every_read_scope(tmp_path) -> None:
+    async with merlin_session(tmp_path) as session:
+        tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+        assert tools["set_user_config"].inputSchema["properties"]["refresh_sources"] == {
+            "anyOf": [
+                {
+                    "type": "array",
+                    "items": {"type": "string", "enum": ["calendar", "gmail", "slack"]},
+                    "uniqueItems": True,
+                },
+                {"type": "null"},
+            ]
+        }
+
+        configured = await session.call_tool(
+            "set_user_config", {"base_revision": 0, "refresh_sources": ["calendar"]}
+        )
+        assert configured.isError is False
+        assert configured.structuredContent["user_config"]["refresh_sources"] == ["calendar"]
+
+        empty = await session.call_tool(
+            "set_user_config", {"base_revision": 1, "refresh_sources": []}
+        )
+        assert empty.isError is True
+        assert empty.structuredContent["error"]["code"] == "no_refresh_sources"
+
+        committed = await session.call_tool(
+            "commit_refresh",
+            {
+                "base_revision": 1,
+                "outcome": "success",
+                "attempted_at": NOW,
+                "coverage": {"calendar": complete_coverage()["calendar"]},
+                "items": [],
+            },
+        )
+        assert committed.isError is False
+        assert list(committed.structuredContent["brief"]["coverage"]) == ["calendar"]
+
+        for scope in ("brief", "refresh", "backlog", "full"):
+            read = await session.call_tool("read_merlin", {"scope": scope})
+            assert read.structuredContent["user_config"]["refresh_sources"] == ["calendar"]
+
+        cleared = await session.call_tool(
+            "set_user_config", {"base_revision": 2, "refresh_sources": None}
+        )
+        assert cleared.structuredContent["user_config"]["refresh_sources"] is None
 
 
 def test_skill_sets_up_key_documents_once_and_consults_them_by_purpose() -> None:

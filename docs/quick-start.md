@@ -9,9 +9,10 @@ Merlin keeps a short, source-backed list of what deserves your attention, and
 helps you act on it without losing track of what changed.
 
 1. **Refresh.** Merlin reads your work sources. With Linear as your primary
-   work system, it reads Linear first, then Calendar, Gmail, and Slack for
-   deadlines, commitments, and changed facts. The model ranks at most six items,
-   each with why it matters now, one next action, and source links.
+   work system, it reads Linear first, then the sources you use from Calendar,
+   Gmail, and Slack for deadlines, commitments, and changed facts. The model
+   ranks at most six items, each with why it matters now, one next action, and
+   source links.
 2. **Brief.** The result is saved locally as your brief. **Now** is the first
    item you can act on. **Needs you** holds decisions only you can make.
    **Admin** holds pending previews and checks that Merlin is tracking; it never
@@ -40,16 +41,18 @@ messages, and transcripts stay in their own systems.
 - Your own accounts for the sources below. Merlin bundles no credentials or
   connector clients; it uses the connectors your host already has.
 
-Refresh requires Google Calendar, Gmail, and Slack. If you choose Linear as
-your primary work system, Linear is also required and Merlin reads it first.
-A failed required source keeps your last good brief and names the gap. Google
+Refresh needs at least one source. Tell Merlin which of Google Calendar, Gmail,
+and Slack you use; until you do, all three are required. If you choose Linear as
+your primary work system, Linear is also required and Merlin reads it first. It
+can be your only source. Merlin doesn't read the ones you leave out or report them as failed. A
+failed required source keeps your last good brief and names the gap. Google
 Drive, GitHub, Zoom, and Granola are optional: they add document context,
 repository evidence, and meeting reconciliation.
 
 ## Connect your sources
 
-Connect sources before your first refresh. Each person connects their own
-accounts; installing Merlin never shares anyone else's access.
+Connect the sources you use before your first refresh. Each person connects
+their own accounts; installing Merlin never shares anyone else's access.
 
 ### Claude Code
 
@@ -57,9 +60,9 @@ accounts; installing Merlin never shares anyone else's access.
    Connectors from claude.ai do not load when Claude Code uses an API key, a
    cloud provider, or a `claude setup-token` token.
 2. At [claude.ai connector settings](https://claude.ai/customize/connectors),
-   add and sign in to Google Calendar, Gmail, Linear, and Google Drive. Gmail
-   and Calendar must be connected there.
-3. Add Slack with its official plugin: `/plugin install slack@claude-plugins-official`,
+   add and sign in to the ones you use: Google Calendar, Gmail, Linear, and
+   Google Drive. If you use Gmail or Calendar, connect them there.
+3. If you use Slack, add its official plugin: `/plugin install slack@claude-plugins-official`,
    then complete Slack's sign-in. A workspace admin may need to approve it.
 4. Optional sources:
    - Granola: `claude mcp add granola --transport http https://mcp.granola.ai/mcp`
@@ -73,7 +76,7 @@ accounts; installing Merlin never shares anyone else's access.
 1. Sign in to Codex with ChatGPT. Some connectors are unavailable with
    API-key sign-in.
 2. Installing Merlin declares Calendar, Gmail, Drive, Slack, Zoom, Linear, and
-   GitHub apps. Connect each one when Codex prompts you. If an app is not
+   GitHub apps. Connect the ones you use when Codex prompts you. If an app is not
    connected, connect it in ChatGPT's apps settings, then start a new Codex
    session. On Business and Enterprise workspaces an admin may need to enable
    the app first. [Codex plugin docs](https://learn.chatgpt.com/docs/plugins)
@@ -119,8 +122,10 @@ same request if your host requires it.
 
 Merlin asks whether Linear is your primary work system. Choose Linear to use
 its initiatives, projects, and issues as the work hierarchy. Choose no primary
-work system to use the communication-led brief. This preference stays local
-and can be changed later.
+work system to use the communication-led brief. Merlin also asks which of
+Calendar, Gmail, and Slack you use; if you don't say, it uses all three. Both
+preferences stay local. To change your sources later, say "Use only Calendar
+and Gmail for Merlin refreshes."
 
 Authorize the required native connectors before completing Refresh. Your first
 useful result is a ranked brief with a recommended next action and any coverage
@@ -195,7 +200,9 @@ moving your own state to another device, follow the
   host uses. Merlin needs 3.11 or newer and says so when it starts on an older
   version.
 - **Refresh failed.** Merlin names the source that failed and keeps your last
-  good brief. Reconnect that connector in your host and refresh again.
+  good brief. Reconnect that connector in your host and refresh again. If you
+  don't use that Calendar, Gmail, or Slack source, ask Merlin to stop using it,
+  as long as another required source remains.
 - **The full brief shows some records as one line.** The brief was shortened to
   fit its size limit, and it says how many records were shortened. Current
   items are listed first, by title and status, for as long as there is room.

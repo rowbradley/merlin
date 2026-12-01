@@ -58,17 +58,18 @@ def raw_backup_receipt(**overrides) -> dict:
     return receipt
 
 
-def test_schema_version_is_four_and_empty_state_has_key_document_user_config_and_backup_fields() -> None:
-    assert SCHEMA_VERSION == 4
+def test_schema_version_is_five_and_empty_state_has_key_document_user_config_and_backup_fields() -> None:
+    assert SCHEMA_VERSION == 5
     assert MAX_KEY_DOCUMENTS == 10
     state = empty_state()
-    assert state["schema_version"] == 4
+    assert state["schema_version"] == 5
     assert state["key_documents"] == []
     assert state["key_documents_prompted_at"] is None
     assert state["user_config"] == {
         "canonical_meeting_content_source": None,
         "primary_work_system": None,
         "backup": None,
+        "refresh_sources": None,
     }
     assert state["backup_receipt"] is None
 
@@ -164,6 +165,7 @@ def test_projections_include_user_config_while_item_projection_omits_key_documen
         "canonical_meeting_content_source": "granola",
         "primary_work_system": None,
         "backup": None,
+        "refresh_sources": None,
     }
     assert brief["backup_status"]["reason"] == "not_configured"
     assert refresh["user_config"] == brief["user_config"]

@@ -5,7 +5,7 @@ remains the supported store for the single-device, per-person product. A remote
 database is not required for the current deployment.
 
 Merlin 0.7.0 introduces database schema version 1, recorded with SQLite
-`PRAGMA user_version`. This is separate from brief payload schema version 3:
+`PRAGMA user_version`. This is separate from brief payload schema version 5:
 the database version owns tables, columns, indexes, and ordered migrations;
 the payload version owns the JSON document inside `merlin_state`.
 
@@ -111,9 +111,11 @@ metadata reports payload schema 1, then reinstall 0.6.0 and start a new host
 session. Do not let a 0.7.0 process write between restore and reinstall: 0.6.0
 cannot read a payload after it has been persisted as schema 2. A down-migration
 is deliberately not provided because restoring the exact pre-upgrade snapshot
-is safer and preserves the reviewed rollback point. Current payload schema 3
+is safer and preserves the reviewed rollback point. Current payload schema 5
 also requires restoring a compatible pre-upgrade snapshot before running a
-host version that supports only payload schema 2.
+host version that supports only payload schema 4, such as 0.21.0. A
+payload-only upgrade takes no automatic snapshot, so create one with `backup`
+before upgrading.
 Restore migrates a snapshot at database schema 1 or later to the current
 schema, which a host that supports only an older schema cannot open.
 

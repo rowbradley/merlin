@@ -28,8 +28,10 @@ from .operating_store import (
 )
 from .schema import (
     COVERAGE_FIELDS,
+    KNOWN_REFRESH_SOURCES,
     MAX_BACKUP_CADENCE_DAYS,
     MIN_BACKUP_CADENCE_DAYS,
+    SELECTABLE_REFRESH_SOURCES,
     STALE_AFTER_SECONDS,
     MerlinError,
 )
@@ -45,7 +47,6 @@ IN_FLIGHT_KINDS = (
     "prepared_change",
 )
 ATTENTION_TEXT_LIMITS = {"title": 200, "why_now": 500, "next_action": 300}
-COVERAGE_SOURCES = ("linear", "calendar", "gmail", "slack")
 COVERAGE_DETAIL_LIMITS = {"status": 32, "scanned_at": 64, "query_scope": 200}
 ATTEMPT_ERROR_LIMITS = {"source": 50, "message": 160}
 FULL_BRIEF_OBJECT_LIMIT = 12
@@ -242,6 +243,16 @@ TOOLS = [
                     ]
                 },
                 "backup": BACKUP_CONFIG_SCHEMA,
+                "refresh_sources": {
+                    "anyOf": [
+                        {
+                            "type": "array",
+                            "items": {"type": "string", "enum": list(SELECTABLE_REFRESH_SOURCES)},
+                            "uniqueItems": True,
+                        },
+                        {"type": "null"},
+                    ]
+                },
             },
             ["base_revision"],
         ),
@@ -511,7 +522,7 @@ def _bounded_coverage(coverage: object, *, detailed: bool = False) -> dict[str, 
         return {}
     allowed_fields = COVERAGE_DETAIL_LIMITS if detailed else {"status": 32}
     summary = {}
-    for source in COVERAGE_SOURCES:
+    for source in KNOWN_REFRESH_SOURCES:
         if source not in coverage:
             continue
         receipt = coverage[source]
@@ -535,7 +546,7 @@ def _bounded_latest_attempt(
     errors = errors if isinstance(errors, list) else []
     message_limit = 500 if detailed else ATTEMPT_ERROR_LIMITS["message"]
     bounded_errors = []
-    for error in errors[: len(COVERAGE_SOURCES)]:
+    for error in errors[: len(KNOWN_REFRESH_SOURCES)]:
         if not isinstance(error, dict):
             continue
         source = error.get("source")
@@ -1490,6 +1501,7 @@ def set_user_config(
     canonical_meeting_content_source: str | None | object = _UNSET,
     primary_work_system: str | None | object = _UNSET,
     backup: dict[str, Any] | None | object = _UNSET,
+    refresh_sources: list[str] | None | object = _UNSET,
 ) -> dict[str, Any]:
     operating_projection = _operating_store().read_compact()
     updates: dict[str, Any] = {}
@@ -1499,6 +1511,8 @@ def set_user_config(
         updates["primary_work_system"] = primary_work_system
     if backup is not _UNSET:
         updates["backup"] = backup
+    if refresh_sources is not _UNSET:
+        updates["refresh_sources"] = refresh_sources
     projection = _bounded_refresh_projection(_with_attention_items(
         _store().set_user_config(
             base_revision=base_revision,

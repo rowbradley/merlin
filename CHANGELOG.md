@@ -11,6 +11,21 @@ dated version section and use them as the source for the GitHub release note.
 
 ## Unreleased
 
+### Added
+
+- You can choose which of Calendar, Gmail and Slack Refresh uses, so you no
+  longer need all three. First-run setup asks, and you can change the choice
+  later by asking Merlin. Refresh requires exactly the sources you choose, plus
+  Linear when it is your primary work system, and does not read the others or
+  report them as failed. Linear alone is enough. A change to either setting that
+  would leave no source is rejected with `no_refresh_sources`. If you already
+  answered the Linear question, Merlin does not ask and still requires all three.
+- State written by this version uses payload schema 5, which adds
+  `refresh_sources`. Merlin 0.21.0 cannot read it. The first write after
+  upgrading saves schema 5 and takes no automatic snapshot, so run the state
+  CLI's `backup` command before upgrading. To go back, restore that pre-upgrade
+  snapshot before starting 0.21.0.
+
 ### Changed
 
 - Daily work reconciliation treats T3 as one optional source of host session
