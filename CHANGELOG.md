@@ -11,6 +11,12 @@ dated version section and use them as the source for the GitHub release note.
 
 ## Unreleased
 
+### Fixed
+
+- The updater now refuses a version other than the one you approved before it
+  runs any install or update command, instead of installing first and failing
+  the version check afterward.
+
 ## 0.21.0 - 2026-10-08
 
 ### Fixed

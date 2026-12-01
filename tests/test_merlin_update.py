@@ -643,6 +643,65 @@ def test_update_does_not_claim_current_when_the_approved_version_is_unavailable(
     }
 
 
+def test_claude_update_refuses_an_unapproved_version_before_installing(
+    tmp_path: Path,
+) -> None:
+    marketplace = _claude_marketplace(tmp_path, "0.4.0")
+    _commit_marketplace_source(marketplace)
+    result = _run_claude_updater(
+        tmp_path,
+        {
+            "plugin list --json": [_claude_install("0.2.0")],
+            "plugin marketplace list --json": [marketplace],
+            "plugin marketplace update merlin": "marketplace updated",
+            "plugin update merlin@merlin --scope user": "plugin updated",
+        },
+        "update",
+        "--expected-version",
+        "0.3.0",
+    )
+
+    assert not [
+        line
+        for line in (tmp_path / "claude.log").read_text().splitlines()
+        if line.startswith(("plugin update", "plugin install"))
+    ]
+    assert result.returncode == 1
+    assert json.loads(result.stdout) == {
+        "error": "Claude offers Merlin 0.4.0 instead of approved version 0.3.0",
+        "status": "error",
+    }
+
+
+def test_codex_reinstall_refuses_an_unapproved_version_before_adding(
+    tmp_path: Path,
+) -> None:
+    source = _local_source(tmp_path, "0.4.0")
+    result = _run_updater(
+        tmp_path,
+        {
+            "plugin list --json": _installed(_personal_install(source, "0.2.0")),
+            "plugin marketplace list --json": _marketplace_list(),
+            "plugin add merlin@personal --json": {
+                "pluginId": "merlin@personal",
+                "version": "0.4.0",
+            },
+        },
+        "update",
+        "--expected-version",
+        "0.3.0",
+    )
+
+    assert "plugin add merlin@personal --json" not in (
+        (tmp_path / "codex.log").read_text().splitlines()
+    )
+    assert result.returncode == 1
+    assert json.loads(result.stdout) == {
+        "error": "Codex offers Merlin 0.4.0 instead of approved version 0.3.0",
+        "status": "error",
+    }
+
+
 def test_update_reinstalls_a_changed_personal_source_and_verifies_it(tmp_path: Path) -> None:
     source = _local_source(tmp_path, "0.3.0")
     result = _run_updater(
