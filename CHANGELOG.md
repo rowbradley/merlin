@@ -60,6 +60,14 @@ dated version section and use them as the source for the GitHub release note.
   root, which is two directories above the `skills/merlin` directory, and
   passing `-P` so a `merlin_server` directory in the working directory is not
   used instead.
+- Abandoning an approved native reconciliation now requires a fresh
+  before-state read for every operation. Abandoning an unknown one now requires
+  a read for its pending operations too. A pending operation may already have
+  been sent before an interruption, so abandoning it without a read and
+  preparing it again could have repeated the change. Each read must be newer
+  than every read the record already holds.
+  An approved reconciliation whose target has since moved to a third state can
+  be settled as superseded with the same reads.
 - Snapshots at database schema 1, including the automatic snapshot taken before
   the upgrade to schema 2, can now be restored. Merlin migrates and validates a
   private temporary copy before it replaces live state, so a failed migration
