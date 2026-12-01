@@ -41,10 +41,10 @@ messages, and transcripts stay in their own systems.
 - Your own accounts for the sources below. Merlin bundles no credentials or
   connector clients; it uses the connectors your host already has.
 
-Refresh requires at least one of Google Calendar, Gmail, and Slack. Tell Merlin
-which of them you use; until you do, all three are required. If you choose
-Linear as your primary work system, Linear is also required and Merlin reads it
-first. Merlin doesn't read the ones you leave out or report them as failed. A
+Refresh needs at least one source. Tell Merlin which of Google Calendar, Gmail,
+and Slack you use; until you do, all three are required. If you choose Linear as
+your primary work system, Linear is also required and Merlin reads it first. It
+can be your only source. Merlin doesn't read the ones you leave out or report them as failed. A
 failed required source keeps your last good brief and names the gap. Google
 Drive, GitHub, Zoom, and Granola are optional: they add document context,
 repository evidence, and meeting reconciliation.
@@ -202,7 +202,7 @@ moving your own state to another device, follow the
 - **Refresh failed.** Merlin names the source that failed and keeps your last
   good brief. Reconnect that connector in your host and refresh again. If you
   don't use that Calendar, Gmail, or Slack source, ask Merlin to stop using it,
-  as long as another one remains.
+  as long as another required source remains.
 - **The full brief is too large.** Merlin reports a coverage gap. Review old
   prepared records with "Review Merlin's attention backlog."
 - **Merlin asks about Linear again.** The choice is stored per state directory.

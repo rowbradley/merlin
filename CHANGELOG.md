@@ -17,11 +17,14 @@ dated version section and use them as the source for the GitHub release note.
   longer need all three. First-run setup asks, and you can change the choice
   later by asking Merlin. Refresh requires exactly the sources you choose, plus
   Linear when it is your primary work system, and does not read the others or
-  report them as failed. At least one of the three is needed. If you don't
-  choose, all three stay required. Existing users are not asked and their stored
-  state is unchanged. Once the new `refresh_sources` field of `user_config` is
-  saved, Merlin 0.21.0 and earlier cannot read that state, even after you return
-  to all three. Update Merlin in every host that shares the state first.
+  report them as failed. Linear alone is enough. A change to either setting that
+  would leave no source is rejected with `no_refresh_sources`. If you already
+  answered the Linear question, Merlin does not ask and still requires all three.
+- State written by this version uses payload schema 5, which adds
+  `refresh_sources`. Merlin 0.21.0 cannot read it. The first write after
+  upgrading saves schema 5 and takes no automatic snapshot, so run the state
+  CLI's `backup` command before upgrading. To go back, restore that pre-upgrade
+  snapshot before starting 0.21.0.
 
 ### Changed
 
