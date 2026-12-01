@@ -83,6 +83,16 @@ dated version section and use them as the source for the GitHub release note.
   than every read the record already holds.
   An approved reconciliation whose target has since moved to a third state can
   be settled as superseded with the same reads.
+- An unknown workspace import can now be abandoned when a fresh, complete
+  Linear read matches its approved before-state. Previously it could only leave
+  attention as applied. An approved import must still be reconciled first.
+- Settling an unknown prepared change now rejects a read that is not newer than
+  its approval snapshot and every retained read.
+- Preparing a change whose earlier record was abandoned or superseded now
+  creates a new record that needs its own approval. Previously Merlin returned
+  the settled record, which could not be applied. Approval cannot refer to a
+  settled record. Approved records that 0.21.0 abandoned without evidence stay
+  blocked.
 - Snapshots at database schema 1, including the automatic snapshot taken before
   the upgrade to schema 2, can now be restored. Merlin migrates and validates a
   private temporary copy before it replaces live state, so a failed migration
