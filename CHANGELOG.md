@@ -11,6 +11,13 @@ dated version section and use them as the source for the GitHub release note.
 
 ## Unreleased
 
+### Fixed
+
+- Snapshots at database schema 1, including the automatic snapshot taken before
+  the upgrade to schema 2, can now be restored. Merlin migrates and validates a
+  private temporary copy before it replaces live state, so a failed migration
+  leaves the live database and the selected snapshot unchanged.
+
 ## 0.21.0 - 2026-10-08
 
 ### Fixed

@@ -344,7 +344,11 @@ def restore_database(
         raise StorageError("snapshot_invalid", "snapshot failed SQLite integrity validation")
     if snapshot_status["database_schema_version"] > CURRENT_DATABASE_SCHEMA_VERSION:
         raise StorageError("snapshot_schema_newer", "snapshot schema is newer than this Merlin installation")
-    _validate_snapshot_contract(snapshot, snapshot_status)
+    needs_migration = (
+        0 < snapshot_status["database_schema_version"] < CURRENT_DATABASE_SCHEMA_VERSION
+    )
+    if not needs_migration:
+        _validate_snapshot_contract(snapshot, snapshot_status)
     if path.exists() and not replace:
         raise StorageError(
             "restore_requires_replace",
@@ -352,6 +356,54 @@ def restore_database(
         )
 
     timestamp = _utc(now or datetime.now(timezone.utc))
+    if needs_migration:
+        with tempfile.TemporaryDirectory(prefix="merlin-restore-") as working_directory:
+            migrated = _migrate_snapshot_copy(snapshot, Path(working_directory), now=timestamp)
+            installed = _install_snapshot(
+                path,
+                migrated,
+                _inspect_sqlite(migrated),
+                timestamp=timestamp,
+                backup_directory=backup_directory,
+            )
+    else:
+        installed = _install_snapshot(
+            path,
+            snapshot,
+            snapshot_status,
+            timestamp=timestamp,
+            backup_directory=backup_directory,
+        )
+    return {
+        **installed,
+        "snapshot": str(snapshot),
+        "snapshot_metadata": snapshot_metadata,
+    }
+
+
+def _migrate_snapshot_copy(snapshot: Path, working_directory: Path, *, now: datetime) -> Path:
+    migrated = working_directory / "state" / snapshot.name
+    _ensure_private_directory(migrated.parent)
+    _create_private_file(migrated)
+    shutil.copyfile(snapshot, migrated)
+    # The pre-migration snapshot of this copy is disposable: the selected
+    # snapshot itself stays unchanged.
+    initialize_database(
+        migrated,
+        now=now,
+        backup_directory=working_directory / "backups",
+    )
+    return migrated
+
+
+def _install_snapshot(
+    path: Path,
+    snapshot: Path,
+    snapshot_status: dict[str, Any],
+    *,
+    timestamp: datetime,
+    backup_directory: str | Path | None,
+) -> dict[str, Any]:
     _forget_validation(path)
     protective_backup_path: str | None = None
     preserved_damaged_files: list[str] = []
@@ -410,8 +462,6 @@ def restore_database(
             held.unlink(missing_ok=True)
         return {
             **restored,
-            "snapshot": str(snapshot),
-            "snapshot_metadata": snapshot_metadata,
             "protective_backup_path": protective_backup_path,
             "preserved_damaged_files": preserved_damaged_files,
         }
