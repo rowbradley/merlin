@@ -11,6 +11,8 @@ dated version section and use them as the source for the GitHub release note.
 
 ## Unreleased
 
+## 0.22.0 - 2026-12-01
+
 ### Added
 
 - You can choose which of Calendar, Gmail and Slack Refresh uses, so you no
@@ -35,6 +37,44 @@ dated version section and use them as the source for the GitHub release note.
 
 ### Fixed
 
+- Refreshes no longer fail with `subject_memory_full` after about 100
+  completed, dismissed or previously snoozed subjects. At its limit, after
+  unprotected history, Merlin forgets subjects with an expired snooze, then
+  completed or dismissed ones, then those with a working record, oldest first
+  in each group. It never forgets current or still-snoozed subjects. A
+  forgotten subject can return if a later refresh ranks it again.
+- A failed refresh with invalid coverage can no longer make Merlin state
+  unreadable. `commit_refresh` now validates coverage on success and failure.
+  It accepts only Linear, Calendar, Gmail and Slack, with text values for
+  `status`, `scanned_at` and `query_scope`, up to 4,000 serialized characters.
+  Other fields, including source bodies, are rejected with `invalid_coverage`.
+  Failed refreshes may still send partial or empty coverage, and coverage
+  objects already stored remain readable.
+- A backward clock adjustment no longer makes saved state unreadable. Merlin
+  rejects future assessment times when saving a prepared context, not when
+  reading it.
+- `commit_refresh` rejects duplicate items with `duplicate_item`, and rejects
+  an `attempted_at` more than five minutes in the future with `invalid_time`.
+- The full brief no longer stops with `full_brief_too_large` above 24 records
+  or 25,000 characters. It keeps full context for the first records in
+  presented order, with approved and unknown records first and current items
+  before backlog, and lists the rest by kind, id, title and status. Every
+  current item is listed before full context is given out, so backlog records
+  are the first to be left out and counted when the response runs out of room.
+  `full_brief_complete` is `false` whenever any record lacks full context, and
+  `full_brief_shortened_count` counts the shortened and left-out records. The
+  skill names the `brief` and `backlog` reads that return the rest.
+- Snapshots at database schema 1, including the automatic snapshot taken before
+  the upgrade to schema 2, can now be restored. Merlin migrates and validates a
+  private temporary copy before it replaces live state, so a failed migration
+  leaves the live database and the selected snapshot unchanged.
+- Restoring a snapshot from a newer database schema now reports
+  `snapshot_schema_newer` instead of a metadata or unreadable-database error. A
+  snapshot at a supported schema is accepted even when a newer Merlin release
+  created it before migrating.
+- When Merlin cannot create or secure the backup directory, it now returns
+  `backup_directory_unavailable` and names the directory instead of reporting
+  an internal error. A pending migration does not start.
 - A malformed input line now returns a JSON-RPC parse error (`-32700`) with a
   null `id`, and Merlin keeps running. Previously it could stop the server or
   be answered with the previous request's `id`.
@@ -52,37 +92,14 @@ dated version section and use them as the source for the GitHub release note.
   that holds the write lock. A call that still times out waiting for the lock
   returns a `database_busy` error marked `retryable` instead of an internal or
   unreadable-database error.
-- The full brief no longer stops with `full_brief_too_large` above 24 records or
-  25,000 characters. It keeps full context for the first records in presented
-  order, with approved and unknown records first and current items before
-  backlog, and lists the rest by kind, id, title and status. Every current item
-  is listed before full context is given out, so backlog records are the first
-  to be left out and counted when the response runs out of room. `full_brief_complete`
-  is `false` whenever any record lacks full context, and
-  `full_brief_shortened_count` counts the shortened and left-out records. The
-  skill names the `brief` and `backlog` reads that return the rest.
-- The updater now refuses a version other than the one you approved before it
-  runs a Claude Code plugin update or a Codex local reinstall, instead of
-  installing first and failing the version check afterward. A Codex marketplace
-  upgrade still checks the version after the upgrade, because the new version
-  is not known before it.
-- The updater now keeps the Merlin state directory at `0700` and its database
-  at `0600`, matching what the server requires, including when it runs before
-  the server has ever started or finds wider modes left by an earlier version. A database that holds only the updater's notice table no
-  longer gets a pre-migration snapshot on the first server start.
-- The documented state backup command now runs from any working directory on an
-  installed Claude Code or Codex plugin by setting `PYTHONPATH` to the plugin
-  root, which is two directories above the `skills/merlin` directory, and
-  passing `-P` so a `merlin_server` directory in the working directory is not
-  used instead.
 - Abandoning an approved native reconciliation now requires a fresh
   before-state read for every operation. Abandoning an unknown one now requires
   a read for its pending operations too. A pending operation may already have
   been sent before an interruption, so abandoning it without a read and
   preparing it again could have repeated the change. Each read must be newer
-  than every read the record already holds.
-  An approved reconciliation whose target has since moved to a third state can
-  be settled as superseded with the same reads.
+  than every read the record already holds. An approved reconciliation whose
+  target has since moved to a third state can be settled as superseded with the
+  same reads.
 - An unknown workspace import can now be abandoned when a fresh, complete
   Linear read matches its approved before-state. Previously it could only leave
   attention as applied. An approved import must still be reconciled first.
@@ -93,35 +110,21 @@ dated version section and use them as the source for the GitHub release note.
   the settled record, which could not be applied. Approval cannot refer to a
   settled record. Approved records that 0.21.0 abandoned without evidence stay
   blocked.
-- Snapshots at database schema 1, including the automatic snapshot taken before
-  the upgrade to schema 2, can now be restored. Merlin migrates and validates a
-  private temporary copy before it replaces live state, so a failed migration
-  leaves the live database and the selected snapshot unchanged.
-- Restoring a snapshot from a newer database schema now reports
-  `snapshot_schema_newer` instead of a metadata or unreadable-database error. A
-  snapshot at a supported schema is accepted even when a newer Merlin release
-  created it before migrating.
-- When Merlin cannot create or secure the backup directory, it now returns
-  `backup_directory_unavailable` and names the directory instead of reporting
-  an internal error. A pending migration does not start.
-- Refreshes no longer fail with `subject_memory_full` after about 100 completed,
-  dismissed or previously snoozed subjects. At its limit, after unprotected
-  history, Merlin forgets subjects with an expired snooze, then completed or
-  dismissed ones, then those with a working record, oldest first in each group.
-  It never forgets current or still-snoozed subjects. A forgotten subject can
-  return if a later refresh ranks it again.
-- A failed refresh with invalid coverage can no longer make Merlin state
-  unreadable. `commit_refresh` now validates coverage on success and failure. It
-  accepts only Linear, Calendar, Gmail and Slack, with text values for `status`,
-  `scanned_at` and `query_scope`, up to 4,000 serialized characters. Other
-  fields, including source bodies, are rejected with `invalid_coverage`. Failed
-  refreshes may still send partial or empty coverage, and coverage objects
-  already stored remain readable.
-- A backward clock adjustment no longer makes saved state unreadable. Merlin
-  rejects future assessment times when saving a prepared context, not when
-  reading it.
-- `commit_refresh` rejects duplicate items with `duplicate_item`, and rejects an
-  `attempted_at` more than five minutes in the future with `invalid_time`.
+- The updater now refuses a version other than the one you approved before it
+  runs a Claude Code plugin update or a Codex local reinstall, instead of
+  installing first and failing the version check afterward. A Codex marketplace
+  upgrade still checks the version after the upgrade, because the new version
+  is not known before it.
+- The updater now keeps the Merlin state directory at `0700` and its database
+  at `0600`, matching what the server requires, including when it runs before
+  the server has ever started or finds wider modes left by an earlier version.
+  A database that holds only the updater's notice table no longer gets a
+  pre-migration snapshot on the first server start.
+- The documented state backup command now runs from any working directory on an
+  installed Claude Code or Codex plugin by setting `PYTHONPATH` to the plugin
+  root, which is two directories above the `skills/merlin` directory, and
+  passing `-P` so a `merlin_server` directory in the working directory is not
+  used instead.
 
 ## 0.21.0 - 2026-10-08
 
