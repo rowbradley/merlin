@@ -2299,13 +2299,16 @@ class OperatingStore:
     def _prepare_fingerprint(
         connection: sqlite3.Connection, record_kind: str, fingerprint: str
     ) -> tuple[str, str | None]:
-        """Return the fingerprint to prepare under and the unsettled record that already holds it, if any."""
+        """Return the fingerprint to prepare under and the record that still holds it, if any."""
         table, _ = _SETTLEMENT_TABLES[record_kind]
+        # 0.21.0 could abandon an approved record without evidence. Its write may have landed, so it
+        # still holds its fingerprint.
         while True:
             existing = connection.execute(
                 "SELECT r.id, s.resolution "
                 f"FROM {table} r LEFT JOIN operating_settlements s "
-                "ON s.record_kind = ? AND s.record_id = r.id WHERE r.fingerprint = ?",
+                "ON s.record_kind = ? AND s.record_id = r.id "
+                "AND (s.prior_status = 'prepared' OR s.evidence != '[]') WHERE r.fingerprint = ?",
                 (record_kind, fingerprint),
             ).fetchone()
             if existing is None:

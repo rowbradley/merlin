@@ -3887,3 +3887,20 @@ def test_unknown_native_reconciliation_needs_proof_for_pending_operations_too(tm
         unknown["revision"], "native_reconciliation", native_id, "abandoned", "Old.", observations=proofs
     )
     assert len(settled["native_reconciliation"]["settlement"]["evidence"]) == 2
+
+
+def test_legacy_abandonment_without_evidence_does_not_allow_a_new_record(tmp_path):
+    store, arguments, first = _prepared_native(tmp_path)
+    first_id = first["native_reconciliation"]["id"]
+    approved = _approve(store, arguments, first)
+    settled = store.settle_operating_record(
+        approved["revision"], "native_reconciliation", first_id, "abandoned", "Old.",
+        observations=[_native_before_state(arguments["operations"][0])],
+    )
+    with sqlite3.connect(store.database_path) as connection:
+        connection.execute("UPDATE operating_settlements SET evidence = '[]'")
+
+    again = store.prepare_native_reconciliation(settled["revision"], **arguments)
+
+    assert (again["duplicate"], again["native_reconciliation"]["id"]) == (True, first_id)
+    assert again["native_reconciliation"]["status"] == "abandoned"

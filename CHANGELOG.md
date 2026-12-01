@@ -28,6 +28,7 @@ dated version section and use them as the source for the GitHub release note.
   the settled record, which could not be applied. Approval cannot refer to a
   settled record. Every read it relies on must be newer than any read that
   settled an earlier record of the same change.
+  Approved records that 0.21.0 abandoned without evidence stay blocked.
 
 ## 0.21.0 - 2026-10-08
 
