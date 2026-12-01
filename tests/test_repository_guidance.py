@@ -1,5 +1,10 @@
 """Delivery contract for project-level agent instructions."""
 
+import json
+import os
+import re
+import subprocess
+import sys
 from pathlib import Path
 
 
@@ -45,3 +50,37 @@ def test_repository_guidance_reuses_only_informed_external_write_approval() -> N
     assert "A later exact manifest within those facts is" in guidance
     assert "verification, not a second decision" in guidance
     assert "Every shared update remains approval-gated" not in guidance
+
+
+def test_documented_backup_command_runs_from_any_working_directory(tmp_path: Path) -> None:
+    skill = (ROOT / "skills" / "merlin" / "SKILL.md").read_text()
+    documented = re.search(r"`([^`]*merlin_server\.state_cli backup --reason manual)`", skill)
+    assert documented is not None
+    environment = {
+        **os.environ,
+        "MERLIN_STATE_DIR": str(tmp_path / "state"),
+        "MERLIN_BACKUP_DIR": str(tmp_path / "backups"),
+    }
+    elsewhere = tmp_path / "elsewhere"
+    shadow = elsewhere / "merlin_server"
+    shadow.mkdir(parents=True)
+    (shadow / "__init__.py").write_text("")
+    (shadow / "state_cli.py").write_text("raise SystemExit('ran the working directory copy')\n")
+
+    for skill_directory in (ROOT / "skills" / "merlin", ROOT / "plugins" / "claude" / "skills" / "merlin"):
+        command = documented.group(1).replace("<skill-directory>", str(skill_directory))
+        command = command.replace("python3", sys.executable)
+        subprocess.run(
+            command.replace("backup --reason manual", "migrate"),
+            shell=True,
+            cwd=elsewhere,
+            env=environment,
+            check=True,
+            capture_output=True,
+        )
+        result = subprocess.run(
+            command, shell=True, cwd=elsewhere, env=environment, text=True, capture_output=True, check=False
+        )
+
+        assert result.returncode == 0, result.stderr
+        assert json.loads(result.stdout)["integrity_check"] == "ok"

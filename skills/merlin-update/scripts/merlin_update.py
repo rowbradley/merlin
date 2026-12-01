@@ -86,7 +86,19 @@ class HostAdapter(Protocol):
 
     def read_status(self) -> UpdateStatus: ...
 
-    def apply(self, before: UpdateStatus) -> ApplyAttempt: ...
+    def apply(
+        self, before: UpdateStatus, expected_version: str | None = None
+    ) -> ApplyAttempt: ...
+
+
+def _require_approved_version(
+    host_name: str, offered_version: str, expected_version: str | None
+) -> None:
+    if expected_version is not None and offered_version != expected_version:
+        raise UpdaterError(
+            f"{host_name} offers Merlin {offered_version} "
+            f"instead of approved version {expected_version}"
+        )
 
 
 def _run_command(executable: str, *arguments: str) -> str:
@@ -149,8 +161,13 @@ def _parse_time(value: str, label: str) -> datetime:
 
 def _notice_database() -> Path:
     state_directory = Path(os.environ.get("MERLIN_STATE_DIR", "~/.merlin")).expanduser()
-    state_directory.mkdir(parents=True, exist_ok=True)
-    return state_directory / "merlin.sqlite3"
+    state_directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    state_directory.chmod(0o700)
+    database = state_directory / "merlin.sqlite3"
+    database.touch(mode=0o600)
+    # SQLite gives journal files the database's mode, so this also covers them.
+    database.chmod(0o600)
+    return database
 
 
 def _notice_state(host: str) -> dict[str, str | None]:
@@ -445,10 +462,15 @@ class CodexAdapter:
             "is not supported"
         )
 
-    def apply(self, before: UpdateStatus) -> ApplyAttempt:
+    def apply(
+        self, before: UpdateStatus, expected_version: str | None = None
+    ) -> ApplyAttempt:
         if before.update_strategy == "local_reinstall":
             if before.state == "current":
                 return ApplyAttempt("not_required", False, before.installed_version)
+            _require_approved_version(
+                self.display_name, before.available_version, expected_version
+            )
             _run_json("codex", "plugin", "add", before.plugin_id, "--json")
             return ApplyAttempt("new_session_required", True, before.available_version)
         if before.update_strategy == "marketplace_upgrade":
@@ -573,7 +595,9 @@ class ClaudeAdapter:
             scope=scope,
         )
 
-    def apply(self, before: UpdateStatus) -> ApplyAttempt:
+    def apply(
+        self, before: UpdateStatus, expected_version: str | None = None
+    ) -> ApplyAttempt:
         _run_command("claude", "plugin", "marketplace", "update", before.marketplace)
         refreshed = self.read_status()
         if (
@@ -587,6 +611,9 @@ class ClaudeAdapter:
             return ApplyAttempt("not_required", False, refreshed.installed_version)
         if refreshed.scope is None:
             raise UpdaterError("Claude Merlin installation scope is missing")
+        _require_approved_version(
+            self.display_name, refreshed.available_version, expected_version
+        )
         _run_command(
             "claude",
             "plugin",
@@ -662,7 +689,7 @@ def apply_update(
     if expected_version is not None:
         _parse_version(expected_version, "approved version")
     before = adapter.read_status()
-    attempt = adapter.apply(before)
+    attempt = adapter.apply(before, expected_version)
     if not attempt.changed:
         if expected_version is not None and before.installed_version != expected_version:
             raise UpdaterError(
