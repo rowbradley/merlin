@@ -22,6 +22,7 @@ from .schema import (
 
 
 _UNSET = object()
+MAX_ATTEMPT_CLOCK_SKEW = timedelta(minutes=5)
 
 
 def default_database_path() -> Path:
@@ -59,6 +60,8 @@ class MerlinStore:
         if outcome == "success" and errors:
             raise MerlinError("invalid_refresh_errors", "successful refreshes cannot include errors")
         attempted = timestamp(attempted_at)
+        if attempted_at > datetime.now(timezone.utc) + MAX_ATTEMPT_CLOCK_SKEW:
+            raise MerlinError("invalid_time", "attempted_at is more than five minutes in the future")
         if outcome == "success":
             derived_items = [derive_item(item) for item in items or []]
             if len(derived_items) > MAX_ITEMS:

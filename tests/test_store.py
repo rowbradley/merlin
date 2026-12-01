@@ -337,7 +337,7 @@ def test_all_clear_rejects_a_successful_refresh_from_the_future(tmp_path) -> Non
 
 def test_refreshing_an_active_subject_prevents_its_memory_from_being_pruned(tmp_path) -> None:
     merlin = store(tmp_path)
-    start = datetime.now(timezone.utc) + timedelta(days=1)
+    start = datetime.now(timezone.utc)
     active_subject = "gmail:thread:active"
     first = merlin.commit_refresh(0, "success", start, complete_coverage(), items=[candidate(subject=active_subject)])
     merlin.set_item_state(1, first["visible_items"][0]["item_id"], "done")
@@ -346,7 +346,7 @@ def test_refreshing_an_active_subject_prevents_its_memory_from_being_pruned(tmp_
         result = merlin.commit_refresh(
             revision,
             "success",
-            start + timedelta(minutes=index),
+            start + timedelta(seconds=index),
             complete_coverage(),
             items=[candidate(subject=f"gmail:thread:{index}")],
         )
@@ -355,7 +355,7 @@ def test_refreshing_an_active_subject_prevents_its_memory_from_being_pruned(tmp_
     result = merlin.commit_refresh(
         revision,
         "success",
-        start + timedelta(minutes=100),
+        start + timedelta(seconds=100),
         complete_coverage(),
         items=[candidate(subject=active_subject), candidate(subject="gmail:thread:new")],
     )
@@ -422,6 +422,19 @@ def test_refresh_rejects_duplicate_items(tmp_path) -> None:
 
     assert error.value.code == "duplicate_item"
     assert merlin.read(now=NOW)["revision"] == 0
+
+
+@pytest.mark.parametrize("outcome", ["success", "failure"])
+def test_refresh_rejects_an_attempt_time_well_in_the_future(tmp_path, outcome) -> None:
+    merlin = store(tmp_path)
+    now = datetime.now(timezone.utc)
+
+    with pytest.raises(MerlinError) as error:
+        merlin.commit_refresh(0, outcome, now + timedelta(minutes=10), complete_coverage())
+
+    assert error.value.code == "invalid_time"
+    assert merlin.read()["revision"] == 0
+    assert merlin.commit_refresh(0, outcome, now + timedelta(minutes=1), complete_coverage())["revision"] == 1
 
 
 def set_store_clock(monkeypatch, moment: datetime) -> None:
