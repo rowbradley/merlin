@@ -161,8 +161,10 @@ def _parse_time(value: str, label: str) -> datetime:
 
 def _notice_database() -> Path:
     state_directory = Path(os.environ.get("MERLIN_STATE_DIR", "~/.merlin")).expanduser()
-    state_directory.mkdir(parents=True, exist_ok=True)
-    return state_directory / "merlin.sqlite3"
+    state_directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    database = state_directory / "merlin.sqlite3"
+    os.close(os.open(database, os.O_CREAT | os.O_WRONLY, 0o600))
+    return database
 
 
 def _notice_state(host: str) -> dict[str, str | None]:

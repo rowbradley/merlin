@@ -16,6 +16,9 @@ dated version section and use them as the source for the GitHub release note.
 - The updater now refuses a version other than the one you approved before it
   runs any install or update command, instead of installing first and failing
   the version check afterward.
+- The updater now creates the Merlin state directory as `0700` and its database
+  as `0600`, matching what the server requires, when it runs before the server
+  has ever started.
 
 ## 0.21.0 - 2026-10-08
 
