@@ -95,7 +95,7 @@ class MerlinStore:
                 for item in derived_items:
                     memory = state["subjects"].setdefault(item["subject_key"], {"dispositions": {}})
                     memory["updated_at"] = attempted
-                self._prune_subjects(state)
+                self._prune_subjects(state, forget_finished=True)
 
         return self._write(base_revision, update, attempted_at)
 
@@ -508,7 +508,10 @@ class MerlinStore:
             raise MerlinError("invalid_working_record", "essential_context, decision, next_action, or source_refs exceeds its limit")
 
     @staticmethod
-    def _prune_subjects(payload: dict, preserve: set[str] | None = None) -> None:
+    def _prune_subjects(
+        payload: dict, preserve: set[str] | None = None, *, forget_finished: bool = False
+    ) -> None:
+        """Only a refresh may forget finished subjects; other writes report full memory instead."""
         subjects = payload["subjects"]
         preserve = preserve or set()
         # A refresh's attempted_at is caller-supplied, so it cannot decide whether a snooze has ended.
@@ -521,6 +524,7 @@ class MerlinStore:
                 key for key, memory in subjects.items()
                 if key not in current and key not in preserve
                 and not (memory.get("later_until") and _parse_timestamp(memory["later_until"]) > now)
+                and (forget_finished or _eviction_rank(memory) == 0)
             ]
             if not evictable:
                 raise MerlinError("subject_memory_full", "subject memory is full of protected records")
@@ -564,13 +568,13 @@ class MerlinStore:
 
 
 def _eviction_rank(memory: dict) -> int:
-    """Lower ranks are forgotten first; a working record outranks any other state on its subject."""
+    """Lower ranks are forgotten first; a subject ranks by the most valuable record it carries."""
     if memory.get("working_record"):
         return 3
-    if memory.get("later_until"):
-        return 1
     if memory.get("dispositions"):
         return 2
+    if memory.get("later_until"):
+        return 1
     return 0
 
 

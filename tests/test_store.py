@@ -994,3 +994,30 @@ def test_early_version_two_entries_without_staleness_fields_upgrade_on_read(tmp_
     entry = merlin.read(now=NOW)["key_documents"][0]
     assert entry["document_id"] == saved["document_id"]
     assert entry["unreadable_since"] is None and entry["last_error"] is None
+
+
+def test_a_snoozed_then_completed_subject_is_evicted_with_completed_items(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr("merlin_server.store.MAX_SUBJECTS", 2)
+    merlin = store(tmp_path)
+    start = datetime.now(timezone.utc) - timedelta(hours=4)
+    first = merlin.commit_refresh(
+        0,
+        "success",
+        start,
+        complete_coverage(),
+        items=[candidate(subject="linear:issue:old-done"), candidate(subject="linear:issue:snoozed-then-done")],
+    )
+    old_done, snoozed_then_done = (item["item_id"] for item in first["visible_items"])
+    set_store_clock(monkeypatch, start + timedelta(minutes=1))
+    merlin.set_item_state(1, old_done, "done")
+    merlin.set_item_state(2, snoozed_then_done, "later", later_until=start + timedelta(hours=1))
+    set_store_clock(monkeypatch, start + timedelta(hours=2))
+    merlin.set_item_state(3, snoozed_then_done, "done")
+    set_store_clock(monkeypatch, start + timedelta(hours=3))
+
+    merlin.commit_refresh(
+        4, "success", start + timedelta(hours=3), complete_coverage(), items=[candidate(subject="linear:issue:new")]
+    )
+
+    assert merlin.read_preparation("linear:issue:old-done")["has_prior_disposition"] is False
+    assert merlin.read_preparation("linear:issue:snoozed-then-done")["has_prior_disposition"] is True

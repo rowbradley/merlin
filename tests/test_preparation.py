@@ -197,6 +197,25 @@ def test_capacity_evicts_preparation_only_subjects_but_never_human_memory(tmp_pa
     assert full.value.code == "subject_memory_full"
 
 
+def test_preparation_never_evicts_human_memory_that_left_the_brief(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr("merlin_server.store.MAX_SUBJECTS", 2)
+    merlin = store(tmp_path)
+    first = merlin.commit_refresh(
+        0, "success", NOW, coverage(), items=[candidate("linear:issue:done"), candidate("linear:issue:recorded")]
+    )
+    done, recorded = (item["item_id"] for item in first["visible_items"])
+    merlin.set_item_state(1, done, "done")
+    merlin.save_working_record(2, recorded, "context", "decision", "next", [])
+    merlin.commit_refresh(3, "success", NOW, coverage(), items=[])
+
+    with pytest.raises(MerlinError) as full:
+        merlin.save_prepared_context(4, "linear:issue:overflow", context())
+
+    assert full.value.code == "subject_memory_full"
+    assert merlin.read_preparation("linear:issue:done")["has_prior_disposition"] is True
+    assert merlin.read_preparation("linear:issue:recorded")["working_record"] is not None
+
+
 def test_preparation_recovers_matching_dismissal_after_item_rotation(tmp_path) -> None:
     merlin = store(tmp_path)
     first = merlin.commit_refresh(0, "success", NOW, coverage(), items=[candidate()])
