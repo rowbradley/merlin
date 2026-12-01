@@ -29,6 +29,12 @@ dated version section and use them as the source for the GitHub release note.
   `MERLIN_BACKUP_DIR`. If the snapshot cannot be saved, the write is refused
   and the stored state stays as it was. To go back, restore that snapshot with
   the state CLI before starting 0.21.0.
+- Capturing work from the current conversation, a Slack message, or a meeting
+  transcript now has a defined route. Merlin saves the relevant excerpt to a
+  private file in the `<state-directory>-captures` folder (`~/.merlin-captures`
+  by default), records that file as a `direct_file` source, and keeps the excerpt
+  out of Merlin state. You can delete the file once the record is applied or
+  settled. Codex tasks still need no file.
 
 ### Changed
 
