@@ -317,7 +317,7 @@ def derive_item(raw: dict) -> dict:
     return {**deepcopy(raw), "item_version": item_version, "item_id": item_id}
 
 
-def derive_prepared_context(raw: object, *, now: datetime | None = None) -> dict:
+def derive_prepared_context(raw: object) -> dict:
     """Validate the bounded, evidence-only preparation record kept per subject."""
     if not isinstance(raw, dict) or set(raw) != PREPARED_CONTEXT_FIELDS:
         raise MerlinError("invalid_prepared_context", "prepared context must contain only its required fields")
@@ -351,11 +351,9 @@ def derive_prepared_context(raw: object, *, now: datetime | None = None) -> dict
     except (TypeError, ValueError) as error:
         raise MerlinError("invalid_prepared_context", "material_facts must be bounded JSON data") from error
     try:
-        assessed_at = _parse_time(raw["assessed_at"])
+        _parse_time(raw["assessed_at"])
     except (TypeError, ValueError) as error:
         raise MerlinError("invalid_prepared_context", "assessed_at must be timezone-aware ISO time") from error
-    if assessed_at > _utc(now or datetime.now(timezone.utc)):
-        raise MerlinError("invalid_prepared_context", "assessed_at cannot be in the future")
     try:
         validate_source_refs(raw["source_refs"], "invalid_prepared_context")
     except MerlinError:

@@ -160,7 +160,9 @@ class MerlinStore:
         if not isinstance(subject_key, str) or not subject_key or len(subject_key) > 300:
             raise MerlinError("invalid_prepared_context", "subject_key is missing or exceeds its limit")
         now = datetime.now(timezone.utc)
-        prepared = derive_prepared_context(context, now=now)
+        prepared = derive_prepared_context(context)
+        if _parse_timestamp(prepared["assessed_at"]) > now:
+            raise MerlinError("invalid_prepared_context", "assessed_at cannot be in the future")
 
         def update(payload: dict) -> None:
             self._validate_key_document_refs(payload, prepared["source_refs"])
