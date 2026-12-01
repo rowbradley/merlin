@@ -1627,6 +1627,7 @@ async def test_read_merlin_full_scope_includes_every_current_and_backlog_record_
     all_items = [*current, *backlog]
     record_ids = [item["record_id"] for item in all_items]
     assert projection["full_brief_complete"] is True
+    assert projection["full_brief_shortened_count"] == 0
     assert projection["attention_count"] == 10
     assert projection["backlog_count"] == 2
     assert projection["attention_overflow_count"] == 0
@@ -1657,8 +1658,12 @@ def one_line_entries(projection: dict) -> list[dict]:
     ]
 
 
+def maximum_title(label: str) -> str:
+    return label.ljust(200, "t")
+
+
 @pytest.mark.anyio
-async def test_read_merlin_full_scope_shortens_sixty_records_without_dropping_any(
+async def test_read_merlin_full_scope_lists_every_current_item_among_a_hundred_records(
     tmp_path,
 ) -> None:
     transcript = tmp_path / "private-transcript.txt"
@@ -1666,9 +1671,15 @@ async def test_read_merlin_full_scope_shortens_sixty_records_without_dropping_an
     brief_candidates = []
     for index in range(6):
         entry = candidate()
-        entry.update({"subject_key": f"brief-subject-{index}", "title": f"Brief item {index}"})
+        entry.update(
+            {
+                "subject_key": f"brief-subject-{index}",
+                "title": maximum_title(f"Brief item {index} "),
+            }
+        )
         brief_candidates.append(entry)
     revision = 0
+    preview_ids = []
 
     async with merlin_session(tmp_path) as session:
         committed = await session.call_tool(
@@ -1682,39 +1693,48 @@ async def test_read_merlin_full_scope_shortens_sixty_records_without_dropping_an
             },
         )
         assert result_is_error(committed) is False
-        for index in range(54):
+        for index in range(94):
             arguments = promotion_arguments(transcript)
             arguments["base_revision"] = revision
             arguments["mandate"]["key"] = f"full-limit-preview-{index}"
-            arguments["candidate"].update(
-                {"title": f"Prepared item {index}", "summary": "s" * 2_000, "project_scope": "p" * 500}
-            )
+            arguments["candidate"]["title"] = maximum_title(f"Prepared item {index:03d} ")
             arguments["destination"]["payload"]["issue_title"] = f"Prepared issue {index}"
             prepared = await session.call_tool("prepare_context_promotion", arguments)
             assert result_is_error(prepared) is False
             revision = result_structured_content(prepared)["revision"]
+            preview_ids.append(result_structured_content(prepared)["preview"]["id"])
+
+        old = "2026-07-25T12:00:00+00:00"
+        with sqlite3.connect(tmp_path / "merlin.sqlite3") as connection:
+            connection.executemany(
+                "UPDATE operating_previews SET created_at = ?, updated_at = ? WHERE id = ?",
+                [(old, old, preview_id) for preview_id in preview_ids[:60]],
+            )
         full = await session.call_tool("read_merlin", {"scope": "full"})
 
     assert result_is_error(full) is False
     projection = result_structured_content(full)
-    entries = [*projection["attention_items"], *projection["backlog_items"]]
-    shortened = projection["full_brief_shortened"]
+    current = projection["attention_items"]
+    backlog = projection["backlog_items"]
+    entries = [*current, *backlog]
+    one_line = one_line_entries(projection)
     assert len(json.dumps(projection, sort_keys=True, separators=(",", ":"))) <= 25_000
-    assert sorted(item["title"] for item in entries) == sorted(
-        [*(f"Brief item {index}" for index in range(6)),
-         *(f"Prepared item {index}" for index in range(54))]
-    )
-    assert [item["attention_kind"] for item in projection["attention_items"][:6]] == ["brief_item"] * 6
-    assert all("full_brief_context" in item for item in projection["attention_items"][:6])
-    assert 6 < shortened["full_context_count"] <= 24
-    assert shortened["full_context_count"] + shortened["one_line_count"] == 60
-    assert shortened["omitted_count"] == 0
-    assert 'scope "backlog"' in shortened["read_more"]
-    assert projection["full_brief_complete"] is True
-    assert len(one_line_entries(projection)) == shortened["one_line_count"]
+    assert projection["attention_count"] == 40
+    assert projection["backlog_count"] == 60
+    assert len(current) == 40
+    assert projection["attention_overflow_count"] == 0
+    assert 0 < projection["backlog_overflow_count"] < 60
+    assert len(entries) == 100 - projection["backlog_overflow_count"]
+    assert len({item["record_id"] for item in entries}) == len(entries)
+    assert projection["full_brief_complete"] is False
+    assert len(entries) - len(one_line) <= 24
+    assert projection["full_brief_shortened_count"] == len(one_line) + projection["backlog_overflow_count"]
+    assert "full_brief_shortened" not in projection
+    full_context = [item for item in entries if "full_brief_context" in item]
+    assert full_context == entries[: len(full_context)]
+    assert len(full_context) + len(one_line) == len(entries)
     assert all(
-        set(item) == {"attention_kind", "record_id", "title", "status"}
-        for item in one_line_entries(projection)
+        set(item) == {"attention_kind", "record_id", "title", "status"} for item in one_line
     )
 
 
@@ -1793,9 +1813,11 @@ async def test_read_merlin_full_scope_keeps_approved_and_unknown_context_over_ne
     shortened = one_line_entries(projection)
     assert len(shortened) == 8
     assert {item["status"] for item in shortened} == {"prepared"}
+    assert projection["full_brief_complete"] is False
+    assert projection["full_brief_shortened_count"] == 8
 
 
-def test_read_merlin_full_scope_keeps_as_many_one_line_entries_as_fit(monkeypatch) -> None:
+def test_read_merlin_full_scope_lists_as_many_one_line_entries_as_fit(monkeypatch) -> None:
     items = [
         {
             "item_id": f"item-{index}",
@@ -1837,14 +1859,13 @@ def test_read_merlin_full_scope_keeps_as_many_one_line_entries_as_fit(monkeypatc
     result = server_module.read_merlin(scope="full")
 
     content = result["structuredContent"]
-    shortened = content["full_brief_shortened"]
     assert len(json.dumps(content, sort_keys=True, separators=(",", ":"))) <= 6_000
-    assert shortened["full_context_count"] == 0
-    assert 0 < shortened["one_line_count"] < 60
-    assert shortened["one_line_count"] + shortened["omitted_count"] == 60
-    assert len(content["attention_items"]) == shortened["one_line_count"]
-    assert content["attention_overflow_count"] == shortened["omitted_count"]
+    assert 0 < len(content["attention_items"]) < 60
+    assert all("full_brief_context" not in item for item in content["attention_items"])
+    assert content["attention_overflow_count"] == 60 - len(content["attention_items"])
+    assert content["full_brief_shortened_count"] == 60
     assert content["full_brief_complete"] is False
+    assert "full_brief_shortened" not in content
 
 
 @pytest.mark.parametrize("changed_store", ["operating", "brief"])

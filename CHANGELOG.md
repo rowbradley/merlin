@@ -39,9 +39,12 @@ dated version section and use them as the source for the GitHub release note.
   unreadable-database error.
 - The full brief no longer stops with `full_brief_too_large` above 24 records or
   25,000 characters. It keeps full context for the first records in presented
-  order, with approved and unknown records first, and lists every remaining
-  record by kind, id, title and status. A `full_brief_shortened` field gives the
-  counts and points to the backlog read for the rest.
+  order, with approved and unknown records first and current items before
+  backlog, and lists the rest by kind, id, title and status. When even one-line
+  entries do not fit, backlog records are left out first. `full_brief_complete`
+  is `false` whenever any record lacks full context, and
+  `full_brief_shortened_count` counts the shortened and left-out records. The
+  skill names the `brief` and `backlog` reads that return the rest.
 - The updater now refuses a version other than the one you approved before it
   runs a Claude Code plugin update or a Codex local reinstall, instead of
   installing first and failing the version check afterward. A Codex marketplace

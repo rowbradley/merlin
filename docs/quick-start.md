@@ -197,7 +197,9 @@ moving your own state to another device, follow the
 - **Refresh failed.** Merlin names the source that failed and keeps your last
   good brief. Reconnect that connector in your host and refresh again.
 - **The full brief shows some records as one line.** The brief was shortened to
-  fit its size limit. Every record still appears by title. Say "Review Merlin's
-  attention backlog." to read the rest.
+  fit its size limit, and it says how many records were shortened. Every current
+  item still appears by title and status. Say "Review Merlin's attention
+  backlog." to read the rest. If the backlog is long, Merlin may list only some
+  of it.
 - **Merlin asks about Linear again.** The choice is stored per state directory.
   Check that `MERLIN_STATE_DIR` points where you expect.

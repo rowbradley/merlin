@@ -1095,13 +1095,6 @@ def _key_document_full_context(document: dict[str, Any]) -> dict[str, Any]:
 
 
 FULL_BRIEF_ONE_LINE_FIELDS = ("attention_kind", "record_id", "title", "status")
-FULL_BRIEF_READ_MORE = (
-    "Entries without full_brief_context are one-line. Read the rest with "
-    'read_merlin scope "backlog" (offset pages backlog_items) or scope "brief" '
-    "(offset pages the current attention_items). Read one record by its "
-    'record_id: scope "item" for a brief item, read_merlin_operating_state '
-    "for an operating record."
-)
 
 
 def _largest_fitting(count: int, fits: Callable[[int], bool]) -> int:
@@ -1250,15 +1243,9 @@ def _full_brief_projection(
             "key_documents_setup_offer_due": not key_documents
             and projection.get("key_documents_prompted_at") is None,
             "all_clear": projection["all_clear"],
-            "full_brief_complete": listed_count == len(ordered),
+            "full_brief_complete": full_count == len(ordered),
+            "full_brief_shortened_count": len(ordered) - full_count,
         }
-        if full_count < len(ordered):
-            full_projection["full_brief_shortened"] = {
-                "full_context_count": full_count,
-                "one_line_count": listed_count - full_count,
-                "omitted_count": len(ordered) - listed_count,
-                "read_more": FULL_BRIEF_READ_MORE,
-            }
         return full_projection
 
     def fits(full_projection: dict[str, Any]) -> bool:
