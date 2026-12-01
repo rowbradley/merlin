@@ -363,6 +363,57 @@ def test_refreshing_an_active_subject_prevents_its_memory_from_being_pruned(tmp_
     assert [item["subject_key"] for item in result["visible_items"]] == ["gmail:thread:new"]
 
 
+@pytest.mark.parametrize("outcome", ["success", "failure"])
+@pytest.mark.parametrize(
+    "invalid_coverage",
+    [
+        None,
+        {**complete_coverage(), "notion": {"status": "success"}},
+        {**complete_coverage(), "gmail": {"status": "success", "query_scope": "Q" * 4_001}},
+        {**complete_coverage(), "gmail": {"status": "success", "raw_body": "private message"}},
+        {**complete_coverage(), "gmail": {"status": "success", "query_scope": {"raw_body": "private message"}}},
+    ],
+    ids=["null", "unknown_source", "oversized", "unknown_field", "nested_value"],
+)
+def test_invalid_coverage_is_rejected_and_state_stays_readable(tmp_path, outcome, invalid_coverage) -> None:
+    merlin = store(tmp_path)
+    before = refresh(merlin, [candidate()])
+
+    with pytest.raises(MerlinError) as error:
+        merlin.commit_refresh(1, outcome, NOW, invalid_coverage)
+
+    assert error.value.code == "invalid_coverage"
+    assert merlin.read(now=NOW) == before
+
+
+@pytest.mark.parametrize("partial_coverage", [{}, {"linear": {"status": "failure"}, "slack": {}}])
+def test_failed_refresh_accepts_partial_coverage(tmp_path, partial_coverage) -> None:
+    merlin = store(tmp_path)
+
+    merlin.commit_refresh(0, "failure", NOW, partial_coverage)
+
+    assert merlin.read(now=NOW)["latest_attempt"]["coverage"] == partial_coverage
+
+
+def test_coverage_stored_before_field_limits_stays_readable_and_all_clear(tmp_path) -> None:
+    merlin = store(tmp_path)
+    refresh(merlin, [])
+    legacy_coverage = {
+        source: {"status": "success", "query_scope": "Q" * 4_001, "result_count": 3}
+        for source in complete_coverage()
+    }
+    with sqlite3.connect(merlin.database_path) as connection:
+        payload = json.loads(connection.execute("SELECT payload FROM merlin_state").fetchone()[0])
+        payload["brief"]["coverage"] = legacy_coverage
+        payload["latest_attempt"]["coverage"] = legacy_coverage
+        connection.execute("UPDATE merlin_state SET payload = ?", (json.dumps(payload),))
+
+    projection = merlin.read(now=NOW)
+
+    assert projection["brief"]["coverage"] == legacy_coverage
+    assert projection["all_clear"] is True
+
+
 def set_store_clock(monkeypatch, moment: datetime) -> None:
     class StoreClock(datetime):
         @classmethod
