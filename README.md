@@ -8,6 +8,8 @@ Start with the [Quick start](docs/quick-start.md). You install Merlin and
 authorize native connectors in your own host. Your local brief and decisions
 stay private to your instance; Linear holds shared work.
 
+Merlin supports macOS and Linux. Windows is not supported yet.
+
 `$merlin` means "use Merlin's context for this" — say it and describe what you
 want; Merlin routes to the right workflow. For example:
 
@@ -29,10 +31,10 @@ invocable: `$daily-work-reconciliation`, `$merlin-meetings`,
 `$linear-agent-pickup`, `$linear-work-protocol`, and `$merlin-update`.
 
 Ordinary refreshes prefer up to two economical native workers for bounded
-source triage. On Codex these use the newest Luna model the runtime offers at
+source triage. On Codex these use the newest fast model the runtime offers at
 low reasoning. The coordinator keeps priority decisions, evidence verification,
 and local state writes. Small scans or unavailable worker capabilities fall back to direct collection. Fast's
-background coordinator prefers the newest Sol model the runtime offers at
+background coordinator prefers the newest mid-tier model the runtime offers at
 medium reasoning without child agents.
 This does not enable experimental issue preparation or recurring work. See
 [Refresh delegation](skills/merlin/references/refresh-delegation.md).
@@ -79,21 +81,11 @@ issues automatically. See the [trial procedure](skills/merlin/references/experim
 
 ## Optional companion: Cope
 
-Merlin works on its own. If you also do coding work in Claude Code, install
-[Cope](https://github.com/rowbradley/cope-pilot) alongside it:
-
-```bash
-git clone https://github.com/rowbradley/cope-pilot.git ~/.claude/skills/cope
-```
-
-Cope adds two things Merlin can read but does not ship: a per-project savepoint
-and decision ledger (`/cope`, `/cope review`, `/cope plan`), and a read-only
-local lane projection that maps branches and worktrees to work items from Git
-alone. With Cope, Merlin's weekly updates can cite project-continuity evidence
-when you invoke it, and its reconciliation flows can see which local lanes
-touch an issue. Without Cope nothing breaks: Merlin records local-lane coverage
-as `unavailable` and says so rather than guessing. Cope never writes to Linear
-or GitHub through Merlin, and Merlin never writes Cope's files.
+Merlin works on its own. When [Cope](https://github.com/rowbradley/cope-pilot)
+is already available in your session, Merlin reads its read-only local lane
+projection and project-continuity view as extra evidence. Without Cope nothing
+breaks: Merlin records local-lane coverage as `unavailable` and says so rather
+than guessing. Merlin never writes Cope's files.
 
 ## Staying up to date
 
@@ -135,7 +127,7 @@ Merlin ships one shared release through native Codex and Claude packaging. Insta
   change global host settings.
 - After a Codex update, start another task or session. After a Claude update,
   run `/reload-plugins` or start another session before using Merlin again.
-- A local Codex `merlin@personal` development install remains local. When its
+- A Codex development install from a local checkout remains local. When its
   source manifest changes, `$merlin-update` reinstalls that same plugin ID into
   the managed cache; it never pulls or edits the checkout.
 - [GitHub issues](https://github.com/rowbradley/merlin/issues) record public

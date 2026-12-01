@@ -11,6 +11,13 @@ dated version section and use them as the source for the GitHub release note.
 
 ## Unreleased
 
+### Changed
+
+- Daily work reconciliation treats T3 as one optional source of host session
+  evidence beside Codex and Claude Code. A missing T3 install no longer forces
+  an `Incomplete` result.
+- Merlin states that macOS and Linux are supported and Windows is not yet.
+
 ## 0.21.0 - 2026-10-08
 
 ### Fixed

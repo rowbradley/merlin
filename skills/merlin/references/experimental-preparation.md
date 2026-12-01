@@ -9,7 +9,7 @@ provider client, second context store, or automatic Linear/GitHub write.
 ## Bound each run
 
 Use native provider reads only, with existing access. Prepare at most ten issues
-per run, using at most two native Luna workers with low reasoning and fixed
+per run, using at most two native fast workers with low reasoning and fixed
 candidate packets. A worker gets at most five issues and four minutes; it cannot
 spawn workers, execute issue work, choose human product decisions, or write state.
 The coordinator owns collection, semantic review, ranking, and local writes.
