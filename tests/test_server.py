@@ -8,7 +8,10 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import shutil
 import sqlite3
+import subprocess
+import sys
 
 import pytest
 from mcp.client.session import ClientSession
@@ -2322,6 +2325,272 @@ async def test_invalid_input_returns_a_model_readable_error_and_keeps_the_server
     assert "invalid_item_state" in invalid.content[0].text
     assert follow_up.isError is False
     assert follow_up.structuredContent["revision"] == 0
+
+
+def exchange_stdio_lines(tmp_path, lines: list[bytes], **environment: str) -> list[dict]:
+    completed = subprocess.run(
+        [sys.executable, "-m", "merlin_server.server"],
+        input=b"".join(line + b"\n" for line in lines),
+        capture_output=True,
+        check=True,
+        timeout=30,
+        env={
+            **os.environ,
+            "MERLIN_STATE_DIR": str(tmp_path / "state"),
+            "MERLIN_BACKUP_DIR": str(tmp_path / "backups"),
+            **environment,
+        },
+    )
+    return [json.loads(line.decode("utf-8")) for line in completed.stdout.splitlines()]
+
+
+def ping(request_id: int) -> bytes:
+    return json.dumps({"jsonrpc": "2.0", "id": request_id, "method": "ping"}).encode()
+
+
+MALFORMED_LINES = pytest.mark.parametrize(
+    "malformed",
+    [b"{not valid json", b'{"id": 7, "method": "\xff"}', b"[" * 100_000],
+    ids=["invalid-json", "invalid-utf8", "too-deeply-nested"],
+)
+
+
+@MALFORMED_LINES
+def test_malformed_first_line_is_a_parse_error_and_keeps_the_server_running(
+    tmp_path, malformed
+) -> None:
+    parse_error, follow_up = exchange_stdio_lines(tmp_path, [malformed, ping(1)])
+
+    assert parse_error["id"] is None
+    assert parse_error["error"]["code"] == -32700
+    assert follow_up == {"jsonrpc": "2.0", "id": 1, "result": {}}
+
+
+@MALFORMED_LINES
+def test_malformed_later_line_does_not_reuse_the_previous_request_id(
+    tmp_path, malformed
+) -> None:
+    first, parse_error, follow_up = exchange_stdio_lines(
+        tmp_path, [ping(41), malformed, ping(42)]
+    )
+
+    assert first["id"] == 41
+    assert parse_error["id"] is None
+    assert parse_error["error"]["code"] == -32700
+    assert follow_up == {"jsonrpc": "2.0", "id": 42, "result": {}}
+
+
+@pytest.mark.parametrize("escaped_input", [True, False], ids=["escaped-input", "raw-input"])
+@pytest.mark.parametrize(
+    "environment",
+    [
+        {"PYTHONIOENCODING": "cp1252"},
+        {"LC_ALL": "C", "PYTHONCOERCECLOCALE": "0", "PYTHONUTF8": "0", "PYTHONIOENCODING": ""},
+    ],
+    ids=["cp1252", "c-locale"],
+)
+def test_stdio_is_utf8_regardless_of_locale(tmp_path, environment, escaped_input) -> None:
+    title = "Review the Zürich plan 計画 🔥"
+    request = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+            "name": "commit_refresh",
+            "arguments": {
+                "base_revision": 0,
+                "outcome": "success",
+                "attempted_at": NOW,
+                "coverage": complete_coverage(),
+                "items": [{**candidate(), "title": title}],
+            },
+        },
+    }
+
+    [response] = exchange_stdio_lines(
+        tmp_path,
+        [json.dumps(request, ensure_ascii=escaped_input).encode("utf-8")],
+        **environment,
+    )
+
+    stored = MerlinStore(tmp_path / "state" / "merlin.sqlite3").read()
+    assert stored["visible_items"][0]["title"] == title
+    assert response["result"]["structuredContent"]["attention_items"][0]["title"] == title
+
+
+@pytest.mark.parametrize(
+    "request_fields",
+    [
+        {"id": "\ud83d", "method": "ping"},
+        {
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "read_merlin", "arguments": {"\ud83d": 1}},
+        },
+    ],
+    ids=["request-id", "unknown-field"],
+)
+def test_unpaired_surrogate_in_a_response_is_replaced_and_the_server_keeps_running(
+    tmp_path, request_fields
+) -> None:
+    request = json.dumps({"jsonrpc": "2.0", **request_fields}).encode()
+
+    response, follow_up = exchange_stdio_lines(tmp_path, [request, ping(2)])
+
+    # A strict JSON client rejects a lone surrogate, escaped or not.
+    json.dumps(response, ensure_ascii=False).encode("utf-8")
+    assert response["id"] == ("?" if request_fields["id"] == "\ud83d" else request_fields["id"])
+    assert follow_up == {"jsonrpc": "2.0", "id": 2, "result": {}}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("tool", "arguments", "unknown", "allowed"),
+    [
+        (
+            "read_merlin",
+            {"scope": "brief", "limit": 5},
+            "limit",
+            ["scope", "item_id", "subject_key", "offset", "in_flight_kind"],
+        ),
+        (
+            "set_item_state",
+            {"base_revision": 0, "itemId": "item-1", "state": "done"},
+            "itemId",
+            ["base_revision", "item_id", "state", "later_until"],
+        ),
+    ],
+    ids=["optional-inputs", "misspelled-required-input"],
+)
+async def test_unknown_tool_input_names_the_allowed_fields(
+    tmp_path, tool, arguments, unknown, allowed
+) -> None:
+    async with merlin_session(tmp_path) as session:
+        result = await session.call_tool(tool, arguments)
+
+    assert result_is_error(result)
+    error = result_structured_content(result)["error"]
+    assert error["code"] == "invalid_tool_input"
+    assert unknown in error["message"]
+    assert error["message"].endswith(f"allowed fields: {', '.join(allowed)}")
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("base_revision", ["1", True, 1.0], ids=["string", "boolean", "float"])
+async def test_non_integer_base_revision_is_invalid_input_without_changing_state(
+    tmp_path, base_revision
+) -> None:
+    async with merlin_session(tmp_path) as session:
+        await session.call_tool("mark_key_documents_prompted", {"base_revision": 0})
+        brief_write = await session.call_tool(
+            "set_user_config", {"base_revision": base_revision, "primary_work_system": "none"}
+        )
+        operating_write = await session.call_tool(
+            "settle_operating_record",
+            {
+                "base_revision": base_revision,
+                "record_kind": "prepared_change",
+                "record_id": "preview-1",
+                "resolution": "abandoned",
+                "reason": "No longer needed.",
+            },
+        )
+        after = await session.call_tool("read_merlin", {})
+
+    for result in (brief_write, operating_write):
+        assert result_is_error(result)
+        error = result_structured_content(result)["error"]
+        assert error["code"] == "invalid_tool_input"
+        assert "base_revision" in error["message"]
+    assert result_structured_content(after)["revision"] == 1
+
+
+@pytest.fixture
+def short_lock_timeout(monkeypatch) -> None:
+    connect = sqlite3.connect
+    monkeypatch.setattr(
+        sqlite3,
+        "connect",
+        lambda *args, **kwargs: connect(*args, **{**kwargs, "timeout": 0.05}),
+    )
+
+
+def test_read_tools_do_not_wait_for_a_concurrent_writer(
+    tmp_path, monkeypatch, short_lock_timeout
+) -> None:
+    monkeypatch.setenv("MERLIN_STATE_DIR", str(tmp_path))
+    database = tmp_path / "merlin.sqlite3"
+    MerlinStore(database)
+    before = database.read_bytes()
+    writer = sqlite3.connect(database)
+    try:
+        writer.execute("BEGIN IMMEDIATE")
+        results = [
+            server_module.read_merlin(scope=scope)
+            for scope in ("brief", "refresh", "backlog", "preparation")
+        ]
+        results.append(server_module.read_merlin_operating_state())
+    finally:
+        writer.rollback()
+        writer.close()
+
+    assert [result["structuredContent"].get("error") for result in results] == [None] * 5
+    assert database.read_bytes() == before
+
+
+def test_write_lock_timeout_is_a_retryable_database_busy_error(
+    tmp_path, monkeypatch, short_lock_timeout
+) -> None:
+    monkeypatch.setenv("MERLIN_STATE_DIR", str(tmp_path))
+    database = tmp_path / "merlin.sqlite3"
+    MerlinStore(database)
+    arguments = {"base_revision": 0, "primary_work_system": "none"}
+    writer = sqlite3.connect(database)
+    try:
+        writer.execute("BEGIN IMMEDIATE")
+        busy = server_module.set_user_config(**arguments)
+    finally:
+        writer.rollback()
+        writer.close()
+    retried = server_module.set_user_config(**arguments)
+
+    assert busy["isError"] is True
+    assert busy["_meta"]["merlin"]["error_code"] == "database_busy"
+    assert busy["structuredContent"]["error"]["code"] == "database_busy"
+    assert busy["structuredContent"]["error"]["retryable"] is True
+    assert "retry" in busy["content"][0]["text"].lower()
+    assert retried["structuredContent"]["revision"] == 1
+
+
+def test_lock_timeout_while_opening_the_database_is_database_busy(
+    tmp_path, monkeypatch, short_lock_timeout
+) -> None:
+    MerlinStore(tmp_path / "seed" / "merlin.sqlite3")
+    shutil.copytree(tmp_path / "seed", tmp_path / "state")
+    monkeypatch.setenv("MERLIN_STATE_DIR", str(tmp_path / "state"))
+    writer = sqlite3.connect(tmp_path / "state" / "merlin.sqlite3")
+    try:
+        writer.execute("BEGIN IMMEDIATE")
+        busy = server_module.read_merlin()
+    finally:
+        writer.rollback()
+        writer.close()
+
+    assert busy["structuredContent"]["error"]["code"] == "database_busy"
+
+
+def test_other_database_errors_are_not_reported_as_busy(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("MERLIN_STATE_DIR", str(tmp_path))
+    (tmp_path / "merlin.sqlite3").write_bytes(b"not a database" * 100)
+
+    def query_missing_table():
+        sqlite3.connect(":memory:").execute("SELECT * FROM missing_table")
+
+    unreadable = server_module.read_merlin()
+    unexpected = server_module._result_or_error(query_missing_table)()
+
+    assert unreadable["structuredContent"]["error"]["code"] == "database_unreadable"
+    assert unexpected["structuredContent"]["error"]["code"] == "internal_error"
 
 
 def test_all_clear_requires_the_read_merlin_projection() -> None:
