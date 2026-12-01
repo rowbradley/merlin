@@ -16,11 +16,10 @@ from .store import default_database_path
 
 _SETTLEMENT_KINDS = ("native_reconciliation", "workspace_import", "prepared_change")
 _SETTLEMENT_RESOLUTIONS = ("abandoned", "superseded")
-# Each kind's table, and the column that identifies the external change it would make.
 _SETTLEMENT_TABLES = {
-    "native_reconciliation": ("operating_native_reconciliations", "manifest_hash"),
-    "workspace_import": ("operating_workspace_imports", "proposal"),
-    "prepared_change": ("operating_previews", "destination"),
+    "native_reconciliation": "operating_native_reconciliations",
+    "workspace_import": "operating_workspace_imports",
+    "prepared_change": "operating_previews",
 }
 
 _BASE_OPERATING_TABLES = frozenset(
@@ -1176,9 +1175,6 @@ class OperatingStore:
                     "only a prepared preview can begin an external apply",
                     current_revision=revision,
                 )
-            self._assert_newer_than_settlement(
-                connection, "prepared_change", preview_id, [clean_snapshot], revision
-            )
             self._validate_snapshot_matches_destination(
                 clean_snapshot, destination
             )
@@ -1517,9 +1513,6 @@ class OperatingStore:
                     "operating state changed; reload before writing",
                     current_revision=revision,
                 )
-            self._assert_newer_than_settlement(
-                connection, "workspace_import", workspace_import_id, [clean_snapshot], revision
-            )
             sources = self._validate_workspace_sources(
                 self._decode_json_list(workspace_import["sources"])
             )
@@ -1829,13 +1822,6 @@ class OperatingStore:
                 )
             self._assert_not_settled(
                 connection, "native_reconciliation", approved_native_reconciliation_id, revision
-            )
-            self._assert_newer_than_settlement(
-                connection,
-                "native_reconciliation",
-                native_reconciliation_id,
-                [*clean_sources, *clean_observations],
-                revision,
             )
             if (
                 approved_native["manifest_hash"] != manifest_hash
@@ -2298,7 +2284,7 @@ class OperatingStore:
         connection: sqlite3.Connection, record_kind: str, fingerprint: str
     ) -> tuple[str, str | None]:
         """Return the fingerprint to prepare under and the record that still holds it, if any."""
-        table, _ = _SETTLEMENT_TABLES[record_kind]
+        table = _SETTLEMENT_TABLES[record_kind]
         # 0.21.0 could abandon an approved record without evidence. Its write may have landed, so it
         # still holds its fingerprint.
         while True:
@@ -2317,35 +2303,6 @@ class OperatingStore:
             fingerprint = _identity(
                 {"fingerprint": fingerprint, "settled_record_id": existing["id"]}
             )
-
-    @classmethod
-    def _assert_newer_than_settlement(
-        cls,
-        connection: sqlite3.Connection,
-        record_kind: str,
-        record_id: str,
-        approval_evidence: list[dict],
-        revision: int,
-    ) -> None:
-        """Keep evidence from before an earlier attempt was settled from approving the same change again."""
-        table, change = _SETTLEMENT_TABLES[record_kind]
-        oldest = min(
-            datetime.fromisoformat(evidence["observed_at"]) for evidence in approval_evidence
-        )
-        for row in connection.execute(
-            f"SELECT s.evidence FROM {table} r JOIN {table} earlier ON earlier.{change} = r.{change} "
-            "JOIN operating_settlements s ON s.record_kind = ? AND s.record_id = earlier.id "
-            "WHERE r.id = ?",
-            (record_kind, record_id),
-        ):
-            for proof in cls._decode_json_list(row["evidence"]):
-                if oldest <= datetime.fromisoformat(proof["read_back"]["observed_at"]):
-                    raise OperatingError(
-                        "stale_read_back",
-                        "approval evidence must be newer than the read-back that settled an earlier "
-                        "record of this change; reread the sources and destination",
-                        current_revision=revision,
-                    )
 
     @classmethod
     def _validate_settlement_observations(cls, observations: object) -> list[dict]:

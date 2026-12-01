@@ -91,9 +91,8 @@ dated version section and use them as the source for the GitHub release note.
 - Preparing a change whose earlier record was abandoned or superseded now
   creates a new record that needs its own approval. Previously Merlin returned
   the settled record, which could not be applied. Approval cannot refer to a
-  settled record. Every read it relies on must be newer than any read that
-  settled an earlier record of the same change. Approved records that 0.21.0
-  abandoned without evidence stay blocked.
+  settled record. Approved records that 0.21.0 abandoned without evidence stay
+  blocked.
 - Snapshots at database schema 1, including the automatic snapshot taken before
   the upgrade to schema 2, can now be restored. Merlin migrates and validates a
   private temporary copy before it replaces live state, so a failed migration
