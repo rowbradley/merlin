@@ -18,7 +18,8 @@ dated version section and use them as the source for the GitHub release note.
   the version check afterward.
 - The updater now creates the Merlin state directory as `0700` and its database
   as `0600`, matching what the server requires, when it runs before the server
-  has ever started.
+  has ever started. A database that holds only the updater's notice table no
+  longer gets a pre-migration snapshot on the first server start.
 - The documented state backup command now runs from any working directory on an
   installed Claude Code or Codex plugin by setting `PYTHONPATH` to the plugin
   root, which is two directories above the `skills/merlin` directory.

@@ -617,3 +617,21 @@ def test_state_cli_exposes_status_migration_backup_and_explicit_restore(tmp_path
     restored = run("restore", "--snapshot", str(snapshot), "--replace")
     assert restored.returncode == 0
     assert json.loads(restored.stdout)["integrity_check"] == "ok"
+
+
+def test_a_database_holding_only_the_update_notice_table_migrates_without_a_snapshot(tmp_path: Path) -> None:
+    state_directory = tmp_path / "state"
+    state_directory.mkdir()
+    database = state_directory / "merlin.sqlite3"
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "CREATE TABLE merlin_update_notices (host TEXT PRIMARY KEY, next_check_after TEXT, "
+            "last_notified_version TEXT, next_notice_after TEXT)"
+        )
+    backups = tmp_path / "backups"
+
+    result = initialize_database(database, now=NOW, backup_directory=backups)
+
+    assert result["migrated"] is True
+    assert result["backup_path"] is None
+    assert not backups.exists() or not list(backups.iterdir())

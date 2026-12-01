@@ -967,7 +967,8 @@ def _read_connection(path: Path) -> sqlite3.Connection:
 
 def _has_application_tables(connection: sqlite3.Connection) -> bool:
     return connection.execute(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' LIMIT 1"
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
+        "AND name != 'merlin_update_notices' LIMIT 1"
     ).fetchone() is not None
 
 
