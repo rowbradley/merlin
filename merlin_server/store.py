@@ -35,10 +35,12 @@ class MerlinStore:
         self.database_path = Path(database_path or default_database_path())
         initialize_database(self.database_path)
         with self._connection() as connection:
-            connection.execute(
-                "INSERT OR IGNORE INTO merlin_state(singleton, revision, payload) VALUES (1, 0, ?)",
-                (json.dumps(empty_state(), separators=(",", ":")),),
-            )
+            row = connection.execute("SELECT 1 FROM merlin_state WHERE singleton = 1").fetchone()
+            if row is None:
+                connection.execute(
+                    "INSERT OR IGNORE INTO merlin_state(singleton, revision, payload) VALUES (1, 0, ?)",
+                    (json.dumps(empty_state(), separators=(",", ":")),),
+                )
 
     def read(self, scope: str = "brief", item_id: str | None = None, now: datetime | None = None) -> dict:
         with self._connection() as connection:

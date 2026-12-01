@@ -20,6 +20,23 @@ dated version section and use them as the source for the GitHub release note.
 
 ### Fixed
 
+- A malformed input line now returns a JSON-RPC parse error (`-32700`) with a
+  null `id`, and Merlin keeps running. Previously it could stop the server or
+  be answered with the previous request's `id`.
+- Merlin reads and writes UTF-8 whatever the system locale is, so accented
+  letters, emoji, and other non-ASCII text no longer stop the server or get
+  saved incorrectly.
+- A response that would contain a broken Unicode character, such as half of an
+  emoji in a request `id`, no longer stops the server. The character is written
+  as `?` so the line stays valid JSON.
+- Tool calls with an unknown input now return `invalid_tool_input` listing the
+  allowed fields instead of an internal server error. A `base_revision` that is
+  not an integer returns the same error. Previously a string could never match
+  the saved revision, and `true` was accepted as revision 1.
+- Once Merlin has opened its database, reads no longer wait for another process
+  that holds the write lock. A call that still times out waiting for the lock
+  returns a `database_busy` error marked `retryable` instead of an internal or
+  unreadable-database error.
 - The updater now refuses a version other than the one you approved before it
   runs a Claude Code plugin update or a Codex local reinstall, instead of
   installing first and failing the version check afterward. A Codex marketplace
@@ -38,7 +55,10 @@ dated version section and use them as the source for the GitHub release note.
   before-state read for every operation. Abandoning an unknown one now requires
   a read for its pending operations too. A pending operation may already have
   been sent before an interruption, so abandoning it without a read and
-  preparing it again could have repeated the change.
+  preparing it again could have repeated the change. Each read must be newer
+  than every read the record already holds.
+  An approved reconciliation whose target has since moved to a third state can
+  be settled as superseded with the same reads.
 - An unknown workspace import can now be abandoned when a fresh, complete
   Linear read matches its approved before-state. Previously it could only leave
   attention as applied. An approved import must still be reconciled first.
