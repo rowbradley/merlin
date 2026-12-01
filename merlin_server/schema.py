@@ -11,9 +11,9 @@ from urllib.parse import urlparse
 
 
 SCHEMA_VERSION = 4
-BASE_REQUIRED_SOURCES = ("calendar", "gmail", "slack")
+SELECTABLE_REFRESH_SOURCES = ("calendar", "gmail", "slack")
 PRIMARY_WORK_SYSTEMS = ("linear", "none")
-KNOWN_REFRESH_SOURCES = ("linear", *BASE_REQUIRED_SOURCES)
+KNOWN_REFRESH_SOURCES = ("linear", *SELECTABLE_REFRESH_SOURCES)
 MAX_REFRESH_SOURCES = len(KNOWN_REFRESH_SOURCES)
 CANONICAL_MEETING_CONTENT_SOURCES = ("granola", "zoom")
 BACKUP_PROVIDERS = ("google_drive",)
@@ -219,7 +219,7 @@ def validate_state_shape(state: dict) -> None:
 
 
 def validate_user_config(user_config: object) -> None:
-    if not isinstance(user_config, dict) or set(user_config) != {
+    if not isinstance(user_config, dict) or set(user_config) - {"refresh_sources"} != {
         "canonical_meeting_content_source",
         "primary_work_system",
         "backup",
@@ -231,7 +231,22 @@ def validate_user_config(user_config: object) -> None:
     primary_work_system = user_config["primary_work_system"]
     if primary_work_system is not None and primary_work_system not in PRIMARY_WORK_SYSTEMS:
         raise ValueError("primary_work_system is unsupported")
+    validate_refresh_sources(user_config.get("refresh_sources"))
     validate_backup_config(user_config["backup"])
+
+
+def validate_refresh_sources(refresh_sources: object) -> None:
+    if refresh_sources is None:
+        return
+    selectable = ", ".join(SELECTABLE_REFRESH_SOURCES)
+    if not isinstance(refresh_sources, list):
+        raise ValueError("refresh_sources must be a list or null")
+    if not refresh_sources:
+        raise ValueError(f"refresh_sources must include at least one of {selectable}")
+    if any(source not in SELECTABLE_REFRESH_SOURCES for source in refresh_sources):
+        raise ValueError(f"refresh_sources may contain only {selectable}")
+    if len(set(refresh_sources)) != len(refresh_sources):
+        raise ValueError("refresh_sources must not repeat a source")
 
 
 def validate_backup_config(backup: object) -> None:
@@ -422,15 +437,17 @@ def _validate_concise_records(records, limits, max_count, max_serialized, code, 
         raise MerlinError(code, "records contain unapproved fields or exceed their limits")
 
 
-def required_refresh_sources(primary_work_system: str | None) -> tuple[str, ...]:
-    if primary_work_system == "linear":
-        return ("linear", *BASE_REQUIRED_SOURCES)
-    return BASE_REQUIRED_SOURCES
+def required_refresh_sources(user_config: dict) -> tuple[str, ...]:
+    """Return the sources a refresh must cover; absent or null refresh_sources means all three."""
+    configured = user_config.get("refresh_sources")
+    if configured is None:
+        configured = SELECTABLE_REFRESH_SOURCES
+    if user_config["primary_work_system"] == "linear":
+        return ("linear", *configured)
+    return tuple(configured)
 
 
-def validate_coverage(
-    coverage: object, outcome: str, primary_work_system: str | None = None
-) -> None:
+def validate_coverage(coverage: object, outcome: str, user_config: dict) -> None:
     """Bound coverage before it is stored; only a successful refresh must be complete."""
     if not isinstance(coverage, dict) or not set(coverage) <= set(KNOWN_REFRESH_SOURCES):
         raise MerlinError(
@@ -453,14 +470,14 @@ def validate_coverage(
             f"coverage exceeds {MAX_SERIALIZED_COVERAGE} serialized characters",
         )
     if outcome == "success":
-        _require_complete_coverage(coverage, primary_work_system)
+        _require_complete_coverage(coverage, user_config)
 
 
-def _require_complete_coverage(coverage: dict, primary_work_system: str | None) -> None:
-    required_sources = required_refresh_sources(primary_work_system)
+def _require_complete_coverage(coverage: dict, user_config: dict) -> None:
+    required_sources = required_refresh_sources(user_config)
     if not isinstance(coverage, dict) or set(coverage) != set(required_sources):
         required = ", ".join(source.title() for source in required_sources)
-        raise MerlinError("incomplete_coverage", f"coverage must include {required}")
+        raise MerlinError("incomplete_coverage", f"coverage must include exactly {required}")
     if any(
         not isinstance(coverage[source], dict) or coverage[source].get("status") != "success"
         for source in required_sources
@@ -497,7 +514,7 @@ def project_state(revision: int, state: dict, now: datetime, scope: str, item_id
         "all_clear": not visible_items and _is_all_clear(
             latest_attempt,
             now,
-            state["user_config"]["primary_work_system"],
+            state["user_config"],
         ),
     }
     if scope != "item":
@@ -573,13 +590,13 @@ def project_backup_status(
 def _is_all_clear(
     latest_attempt: dict | None,
     now: datetime,
-    primary_work_system: str | None,
+    user_config: dict,
 ) -> bool:
     if not latest_attempt or latest_attempt.get("outcome") != "success":
         return False
     try:
         # Coverage stored before the write limits existed still counts toward all clear.
-        _require_complete_coverage(latest_attempt["coverage"], primary_work_system)
+        _require_complete_coverage(latest_attempt["coverage"], user_config)
         age = now - _parse_time(latest_attempt["attempted_at"])
         return timedelta(0) <= age <= timedelta(seconds=STALE_AFTER_SECONDS)
     except (KeyError, MerlinError, ValueError):

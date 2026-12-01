@@ -29,6 +29,7 @@ from .schema import (
     COVERAGE_FIELDS,
     MAX_BACKUP_CADENCE_DAYS,
     MIN_BACKUP_CADENCE_DAYS,
+    SELECTABLE_REFRESH_SOURCES,
     STALE_AFTER_SECONDS,
     MerlinError,
 )
@@ -241,6 +242,17 @@ TOOLS = [
                     ]
                 },
                 "backup": BACKUP_CONFIG_SCHEMA,
+                "refresh_sources": {
+                    "anyOf": [
+                        {
+                            "type": "array",
+                            "items": {"type": "string", "enum": list(SELECTABLE_REFRESH_SOURCES)},
+                            "minItems": 1,
+                            "uniqueItems": True,
+                        },
+                        {"type": "null"},
+                    ]
+                },
             },
             ["base_revision"],
         ),
@@ -1440,6 +1452,7 @@ def set_user_config(
     canonical_meeting_content_source: str | None | object = _UNSET,
     primary_work_system: str | None | object = _UNSET,
     backup: dict[str, Any] | None | object = _UNSET,
+    refresh_sources: list[str] | None | object = _UNSET,
 ) -> dict[str, Any]:
     operating_projection = _operating_store().read_compact()
     updates: dict[str, Any] = {}
@@ -1449,6 +1462,8 @@ def set_user_config(
         updates["primary_work_system"] = primary_work_system
     if backup is not _UNSET:
         updates["backup"] = backup
+    if refresh_sources is not _UNSET:
+        updates["refresh_sources"] = refresh_sources
     projection = _bounded_refresh_projection(_with_attention_items(
         _store().set_user_config(
             base_revision=base_revision,

@@ -157,6 +157,122 @@ def test_linear_primary_requires_linear_coverage_and_invalidates_an_older_clear_
     assert communication_only["all_clear"] is True
 
 
+def coverage_for(*sources: str) -> dict:
+    return {source: linear_coverage()[source] for source in sources}
+
+
+def test_calendar_only_refresh_succeeds_and_reaches_all_clear(tmp_path) -> None:
+    merlin = store(tmp_path)
+    configured = merlin.set_user_config(0, refresh_sources=["calendar"])
+    assert configured["user_config"]["refresh_sources"] == ["calendar"]
+
+    refreshed = merlin.commit_refresh(1, "success", NOW, coverage_for("calendar"), items=[])
+
+    assert refreshed["brief"]["coverage"] == coverage_for("calendar")
+    assert refreshed["all_clear"] is True
+    assert MerlinStore(merlin.database_path).read(now=NOW)["all_clear"] is True
+
+
+def test_success_rejects_coverage_for_an_unconfigured_source(tmp_path) -> None:
+    merlin = store(tmp_path)
+    merlin.set_user_config(0, refresh_sources=["calendar"])
+
+    with pytest.raises(MerlinError) as error:
+        merlin.commit_refresh(1, "success", NOW, coverage_for("calendar", "slack"), items=[])
+
+    assert error.value.code == "incomplete_coverage"
+    assert str(error.value) == "coverage must include exactly Calendar"
+    assert merlin.read(now=NOW)["brief"] is None
+
+
+def test_linear_primary_adds_linear_to_the_configured_sources(tmp_path) -> None:
+    merlin = store(tmp_path)
+    merlin.set_user_config(0, primary_work_system="linear", refresh_sources=["calendar"])
+
+    for incomplete in (coverage_for("calendar"), coverage_for("linear"), linear_coverage()):
+        with pytest.raises(MerlinError) as error:
+            merlin.commit_refresh(1, "success", NOW, incomplete, items=[])
+        assert error.value.code == "incomplete_coverage"
+
+    refreshed = merlin.commit_refresh(1, "success", NOW, coverage_for("linear", "calendar"), items=[])
+    assert refreshed["all_clear"] is True
+
+
+def test_changing_refresh_sources_waits_for_a_new_refresh_before_all_clear(tmp_path) -> None:
+    merlin = store(tmp_path)
+    assert refresh(merlin, [])["all_clear"] is True
+
+    narrowed = merlin.set_user_config(1, refresh_sources=["calendar"])
+    assert narrowed["all_clear"] is False
+    assert narrowed["brief"]["coverage"] == complete_coverage()
+
+    merlin.commit_refresh(2, "success", NOW, coverage_for("calendar"), items=[])
+    widened = merlin.set_user_config(3, refresh_sources=["calendar", "gmail"])
+    assert widened["all_clear"] is False
+
+
+def test_unset_refresh_sources_require_all_three(tmp_path) -> None:
+    merlin = store(tmp_path)
+    legacy = {
+        "schema_version": 4,
+        "brief": None,
+        "latest_attempt": None,
+        "subjects": {},
+        "key_documents": [],
+        "key_documents_prompted_at": None,
+        "user_config": {
+            "canonical_meeting_content_source": None,
+            "primary_work_system": "none",
+            "backup": None,
+        },
+        "backup_receipt": None,
+    }
+    with sqlite3.connect(merlin.database_path) as connection:
+        connection.execute("UPDATE merlin_state SET payload = ?", (json.dumps(legacy),))
+
+    def requires_all_three(revision: int) -> None:
+        with pytest.raises(MerlinError) as error:
+            merlin.commit_refresh(revision, "success", NOW, coverage_for("calendar"), items=[])
+        assert error.value.code == "incomplete_coverage"
+        refreshed = merlin.commit_refresh(revision, "success", NOW, complete_coverage(), items=[])
+        assert refreshed["all_clear"] is True
+
+    requires_all_three(0)
+    assert merlin.read(now=NOW)["user_config"] == legacy["user_config"]
+
+    merlin.set_user_config(1, refresh_sources=["calendar"])
+    cleared = merlin.set_user_config(2, refresh_sources=None)
+    assert cleared["user_config"]["refresh_sources"] is None
+    requires_all_three(3)
+
+
+@pytest.mark.parametrize("primary_work_system", ["linear", "none"])
+@pytest.mark.parametrize(
+    ("refresh_sources", "message"),
+    [
+        ([], "refresh_sources must include at least one of calendar, gmail, slack"),
+        (["calendar", "notion"], "refresh_sources may contain only calendar, gmail, slack"),
+        (["linear"], "refresh_sources may contain only calendar, gmail, slack"),
+        (["calendar", {}], "refresh_sources may contain only calendar, gmail, slack"),
+        (["calendar", "calendar"], "refresh_sources must not repeat a source"),
+        ("calendar", "refresh_sources must be a list or null"),
+    ],
+    ids=["empty", "unknown", "linear", "non_text", "duplicate", "not_a_list"],
+)
+def test_user_config_rejects_invalid_refresh_sources(
+    tmp_path, primary_work_system, refresh_sources, message
+) -> None:
+    merlin = store(tmp_path)
+    before = merlin.set_user_config(0, primary_work_system=primary_work_system)
+
+    with pytest.raises(MerlinError) as error:
+        merlin.set_user_config(1, refresh_sources=refresh_sources)
+
+    assert error.value.code == "invalid_user_config"
+    assert str(error.value) == message
+    assert merlin.read(now=NOW)["user_config"] == before["user_config"]
+
+
 def test_done_and_dismiss_hide_only_the_current_item_version(tmp_path) -> None:
     merlin = store(tmp_path)
     first = refresh(merlin, [candidate()])

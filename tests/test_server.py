@@ -2594,6 +2594,57 @@ async def test_user_config_round_trips_through_the_server_and_every_read_scope(t
         assert stale.structuredContent["error"]["code"] == "revision_conflict"
 
 
+@pytest.mark.anyio
+async def test_refresh_sources_round_trip_through_the_server_and_every_read_scope(tmp_path) -> None:
+    async with merlin_session(tmp_path) as session:
+        tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+        assert tools["set_user_config"].inputSchema["properties"]["refresh_sources"] == {
+            "anyOf": [
+                {
+                    "type": "array",
+                    "items": {"type": "string", "enum": ["calendar", "gmail", "slack"]},
+                    "minItems": 1,
+                    "uniqueItems": True,
+                },
+                {"type": "null"},
+            ]
+        }
+
+        configured = await session.call_tool(
+            "set_user_config", {"base_revision": 0, "refresh_sources": ["calendar"]}
+        )
+        assert configured.isError is False
+        assert configured.structuredContent["user_config"]["refresh_sources"] == ["calendar"]
+
+        empty = await session.call_tool(
+            "set_user_config", {"base_revision": 1, "refresh_sources": []}
+        )
+        assert empty.isError is True
+        assert empty.structuredContent["error"]["code"] == "invalid_user_config"
+
+        committed = await session.call_tool(
+            "commit_refresh",
+            {
+                "base_revision": 1,
+                "outcome": "success",
+                "attempted_at": NOW,
+                "coverage": {"calendar": complete_coverage()["calendar"]},
+                "items": [],
+            },
+        )
+        assert committed.isError is False
+        assert list(committed.structuredContent["brief"]["coverage"]) == ["calendar"]
+
+        for scope in ("brief", "refresh", "backlog", "full"):
+            read = await session.call_tool("read_merlin", {"scope": scope})
+            assert read.structuredContent["user_config"]["refresh_sources"] == ["calendar"]
+
+        cleared = await session.call_tool(
+            "set_user_config", {"base_revision": 2, "refresh_sources": None}
+        )
+        assert cleared.structuredContent["user_config"]["refresh_sources"] is None
+
+
 def test_skill_sets_up_key_documents_once_and_consults_them_by_purpose() -> None:
     skill = (Path(__file__).parents[1] / "skills" / "merlin" / "SKILL.md").read_text()
 
