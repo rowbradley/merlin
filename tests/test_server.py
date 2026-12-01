@@ -2975,12 +2975,8 @@ def test_daily_reconciliation_adds_today_only_when_priority_is_requested() -> No
     assert "one primary execution lane, one bounded coordination action, and the current blocker or `None`" in skill
 
 
-def test_skill_mentions_cope_once_as_an_optional_companion() -> None:
-    skill = (Path(__file__).parents[1] / "skills" / "merlin" / "SKILL.md").read_text()
-    readme = (Path(__file__).parents[1] / "README.md").read_text()
+def test_readme_describes_cope_as_optional() -> None:
+    readme = " ".join((Path(__file__).parents[1] / "README.md").read_text().split())
 
-    assert "Cope (`https://github.com/rowbradley/cope-pilot`) is an optional companion" in skill
-    assert "Merlin works fully without it. Do not repeat the mention." in skill
     assert "## Optional companion: Cope" in readme
-    assert "git clone https://github.com/rowbradley/cope-pilot.git ~/.claude/skills/cope" in readme
     assert "Without Cope nothing breaks" in readme

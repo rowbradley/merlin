@@ -44,7 +44,7 @@ been agreed.
 
 ## Verified from
 
-- Canonical Linear project update: `<URL>`
+- Relevant GitHub issues: `<URLs>`
 - Changelog section: `<version or Unreleased>`
 - Pull requests or commits: `<URLs>`
 - Distribution or installation read-back: `<evidence>`
@@ -52,4 +52,4 @@ been agreed.
 ## Announcement excerpt
 
 Write a two- or three-sentence summary suitable for Slack. Link to the release
-and canonical Linear project rather than reproducing a second status report.
+and the relevant GitHub issues rather than reproducing a second status report.
