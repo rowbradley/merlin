@@ -185,7 +185,7 @@ scanner supplied the projection.
 
 1. Read GitHub for remote default-branch heads, pull-request merge state, checks, deployments, and releases relevant to discovered work.
 2. Query Linear activity bounded by issues created or updated in the local-day interval, then exact-read every relevant issue or project touched or referenced by T3, commits, pull requests, comments, or the current Merlin brief. Include current status, owner, priority, labels, relations, and recent activity. Search for untracked outcomes and ownership gaps; do not equate an updated issue with completed work.
-3. Read Calendar, Gmail, and Slack over the exact local-day boundary when refreshing Merlin or when they can change a material claim. When `user_config.primary_work_system` is `linear`, treat the Linear reads above as the first and required work source for that refresh. Keep the first pass to at most 10 results per source and widen only around named people, projects, releases, or decisions.
+3. Read the configured Calendar, Gmail, and Slack sources over the exact local-day boundary when refreshing Merlin or when they can change a material claim. `user_config.refresh_sources` lists them; absent or `null` means all three. When `user_config.primary_work_system` is `linear`, treat the Linear reads above as the first and required work source for that refresh. Keep the first pass to at most 10 results per source and widen only around named people, projects, releases, or decisions.
 4. Pass explicit timestamp arguments to Slack searches. Do not rely on query-string date modifiers alone; a zero-result broad search is not proof of no activity.
 5. Read the current Merlin brief for orientation, never as authority over fresher T3, git, or provider evidence.
 
@@ -226,7 +226,7 @@ Do not choose one globally “most authoritative” source. Resolve contradictio
 Refresh the local Merlin brief only after the evidence ledger is stable.
 
 1. Read the current brief and its revision.
-2. Require successful bounded reads for the configured sources: Linear, Calendar, Gmail, and Slack when `user_config.primary_work_system` is `linear`; Calendar, Gmail, and Slack when it is `none`. If the preference is unset, follow the Merlin onboarding contract instead of choosing for the user. If any required read fails, record a failed refresh attempt and preserve the last good brief.
+2. Require successful bounded reads for exactly the sources in `user_config.refresh_sources`, or Calendar, Gmail, and Slack when it is absent or `null`, plus Linear when `user_config.primary_work_system` is `linear`. If `primary_work_system` is unset, follow the Merlin onboarding contract instead of choosing for the user. If any required read fails, record a failed refresh attempt and preserve the last good brief.
 3. Rank at most six current items from the reconciled evidence. Keep material corrections, preservation constraints, owners, gates, and next actions explicit.
 4. Commit the refresh and read it back. Never report the new revision from the mutation response alone.
 5. If final T3 or provider rereads materially change the verdict, recompute and refresh once more. If activity remains live, state the cutoff time and leave the affected thread open.

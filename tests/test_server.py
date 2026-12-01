@@ -2390,7 +2390,10 @@ def test_skill_onboards_and_applies_a_linear_primary_work_system() -> None:
     assert "Should Merlin use Linear as your primary work system?" in skill
     assert "A background Refresh must not choose for the user" in skill
     assert "query Linear first with its native connector" in skill
-    assert "Linear, Calendar, Gmail, and Slack are required sources for this configuration" in skill
+    assert "Which of Calendar, Gmail, and Slack do you use? If you don't say, Merlin uses all three." in skill
+    assert "An unanswered source question never blocks Refresh." in skill
+    assert "Never change `refresh_sources` because a connector is missing or a read failed." in skill
+    assert "plus Linear when `primary_work_system` is `linear`. Read only those sources." in skill
     assert "A newer message does not outrank ready Linear work merely because it is recent." in skill
     assert "Work waiting on another owner stays visible, but it does not become Now" in skill
 
