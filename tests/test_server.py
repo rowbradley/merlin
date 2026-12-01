@@ -2401,6 +2401,68 @@ def test_stdio_is_utf8_regardless_of_locale(tmp_path, environment, escaped_input
     assert response["result"]["structuredContent"]["attention_items"][0]["title"] == title
 
 
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("tool", "arguments", "unknown", "allowed"),
+    [
+        (
+            "read_merlin",
+            {"scope": "brief", "limit": 5},
+            "limit",
+            ["scope", "item_id", "subject_key", "offset", "in_flight_kind"],
+        ),
+        (
+            "set_item_state",
+            {"base_revision": 0, "itemId": "item-1", "state": "done"},
+            "itemId",
+            ["base_revision", "item_id", "state", "later_until"],
+        ),
+    ],
+    ids=["optional-inputs", "misspelled-required-input"],
+)
+async def test_unknown_tool_input_names_the_allowed_fields(
+    tmp_path, tool, arguments, unknown, allowed
+) -> None:
+    async with merlin_session(tmp_path) as session:
+        result = await session.call_tool(tool, arguments)
+
+    assert result_is_error(result)
+    error = result_structured_content(result)["error"]
+    assert error["code"] == "invalid_tool_input"
+    assert unknown in error["message"]
+    assert error["message"].endswith(f"allowed fields: {', '.join(allowed)}")
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("base_revision", ["1", True, 1.0], ids=["string", "boolean", "float"])
+async def test_non_integer_base_revision_is_invalid_input_without_changing_state(
+    tmp_path, base_revision
+) -> None:
+    async with merlin_session(tmp_path) as session:
+        await session.call_tool("mark_key_documents_prompted", {"base_revision": 0})
+        brief_write = await session.call_tool(
+            "set_user_config", {"base_revision": base_revision, "primary_work_system": "none"}
+        )
+        operating_write = await session.call_tool(
+            "settle_operating_record",
+            {
+                "base_revision": base_revision,
+                "record_kind": "prepared_change",
+                "record_id": "preview-1",
+                "resolution": "abandoned",
+                "reason": "No longer needed.",
+            },
+        )
+        after = await session.call_tool("read_merlin", {})
+
+    for result in (brief_write, operating_write):
+        assert result_is_error(result)
+        error = result_structured_content(result)["error"]
+        assert error["code"] == "invalid_tool_input"
+        assert "base_revision" in error["message"]
+    assert result_structured_content(after)["revision"] == 1
+
+
 def test_all_clear_requires_the_read_merlin_projection() -> None:
     skill = (Path(__file__).parents[1] / "skills" / "merlin" / "SKILL.md").read_text()
 

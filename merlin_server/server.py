@@ -1815,6 +1815,16 @@ def _dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(arguments, dict):
             raise ValueError("Tool arguments must be an object")
         tool = next(tool for tool in TOOLS if tool["name"] == name)
+        allowed = tool["inputSchema"]["properties"]
+        unknown = [field for field in arguments if field not in allowed]
+        if unknown:
+            return _error(
+                MerlinError(
+                    "invalid_tool_input",
+                    f"unknown tool input fields: {', '.join(unknown)}; "
+                    f"allowed fields: {', '.join(allowed)}",
+                )
+            )
         missing = [
             field
             for field in tool["inputSchema"].get("required", [])
@@ -1826,6 +1836,10 @@ def _dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
                     "invalid_tool_input",
                     f"missing required tool input fields: {', '.join(missing)}",
                 )
+            )
+        if "base_revision" in arguments and type(arguments["base_revision"]) is not int:
+            return _error(
+                MerlinError("invalid_tool_input", "base_revision must be an integer")
             )
         return handler(**arguments)
     if method == "prompts/list":
