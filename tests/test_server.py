@@ -3169,8 +3169,10 @@ async def test_approved_and_unknown_records_stay_primary_regardless_of_age(tmp_p
             "base_revision": approved.structuredContent["revision"], "record_kind": "native_reconciliation",
             "record_id": native["id"], "resolution": "abandoned", "reason": "Not needed.",
         })
-        assert blocked.isError is False
-        assert blocked.structuredContent["native_reconciliation"]["status"] == "abandoned"
+        assert blocked.isError is True
+        assert blocked.structuredContent["error"]["code"] == "observation_required"
+        retained = await session.call_tool("read_merlin", {})
+        assert [item["status"] for item in retained.structuredContent["attention_items"]] == ["approved"]
 
 
 def test_skill_tidies_the_backlog_and_names_the_observed_target() -> None:
@@ -3244,7 +3246,7 @@ def test_canonical_scheduled_cycle_reconciles_only_one_stale_native_write() -> N
     assert 'read_merlin_operating_state(native_reconciliation_id="<record_id>")' in section
     assert "Classify every fresh value against the operation's approved before-state and after-state" in section
     assert "record_native_reconciliation_operation" in section
-    assert "one fresh before-state observation for every `unknown` or `skipped` operation" in section
+    assert "one fresh before-state observation in `observations` for every operation that is not `applied`" in section
     assert "Age selects the candidate; provider evidence decides the outcome." in section
 
 
