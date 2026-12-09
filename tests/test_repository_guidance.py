@@ -53,7 +53,7 @@ def test_repository_guidance_reuses_only_informed_external_write_approval() -> N
 
 
 def test_documented_backup_command_runs_from_any_working_directory(tmp_path: Path) -> None:
-    skill = (ROOT / "skills" / "merlin" / "SKILL.md").read_text()
+    skill = (ROOT / "skills" / "merlin" / "references" / "refresh.md").read_text()
     documented = re.search(r"`([^`]*merlin_server\.state_cli backup --reason manual)`", skill)
     assert documented is not None
     environment = {
