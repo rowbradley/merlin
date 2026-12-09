@@ -26,6 +26,10 @@ from merlin_server.store import MerlinStore
 NOW = datetime(2026, 7, 27, 16, 0, tzinfo=timezone.utc).isoformat()
 
 
+def merlin_reference(name: str) -> str:
+    return (Path(__file__).parents[1] / "skills" / "merlin" / "references" / f"{name}.md").read_text()
+
+
 def _install_mcp_legacy_test_alias(model, legacy_name: str, current_name: str) -> None:
     """Keep protocol-contract tests portable across MCP Python field renames."""
     fields = getattr(model, "model_fields", {})
@@ -406,7 +410,7 @@ def test_initialize_advertises_only_the_tools_capability() -> None:
 
 def test_refresh_instructions_name_every_accepted_coverage_field() -> None:
     description = next(tool for tool in server_module.TOOLS if tool["name"] == "commit_refresh")["description"]
-    skill = (Path(__file__).parents[1] / "skills" / "merlin" / "SKILL.md").read_text()
+    skill = merlin_reference("refresh")
 
     for field in COVERAGE_FIELDS:
         assert f"`{field}`" in description
@@ -2786,11 +2790,14 @@ def test_skill_recovers_refresh_conflicts_and_uses_the_attention_projection() ->
     assert "make one exact read using its `record_id`" in skill
     assert "pass it as `preview_id` for `prepared_change`" in skill
     assert "The selector returns only that record and its direct dependencies." in skill
-    assert "request at most 10 results per source; widen only when evidence is insufficient" in skill
-    assert "source references containing only `source`, `id`, and optional `label`" in skill
-    assert 'On `revision_conflict`, call `read_merlin(scope="refresh")`.' in skill
-    assert "Recommit the collected result only when it still applies; otherwise recollect every configured required source." in skill
-    assert "If a refresh commit still cannot complete, record a failed attempt with `commit_refresh` and report the failure." in skill
+
+    refresh = merlin_reference("refresh")
+
+    assert "request at most 10 results per source; widen only when evidence is insufficient" in refresh
+    assert "source references containing only `source`, `id`, and optional `label`" in refresh
+    assert 'On `revision_conflict`, call `read_merlin(scope="refresh")`.' in refresh
+    assert "Recommit the collected result only when it still applies; otherwise recollect every configured required source." in refresh
+    assert "If a refresh commit still cannot complete, record a failed attempt with `commit_refresh` and report the failure." in refresh
 
 
 def test_skill_uses_instance_config_for_meeting_content_without_changing_calendar_identity() -> None:
@@ -2816,7 +2823,7 @@ def test_skill_uses_instance_config_for_meeting_content_without_changing_calenda
 
 
 def test_skill_onboards_and_applies_a_linear_primary_work_system() -> None:
-    skill = (Path(__file__).parents[1] / "skills" / "merlin" / "SKILL.md").read_text()
+    skill = merlin_reference("refresh")
 
     assert "## Set up the primary work system" in skill
     assert "`user_config.primary_work_system` is a private, per-instance preference" in skill
@@ -3084,22 +3091,26 @@ async def test_refresh_sources_round_trip_through_the_server_and_every_read_scop
 
 def test_skill_sets_up_key_documents_once_and_consults_them_by_purpose() -> None:
     skill = (Path(__file__).parents[1] / "skills" / "merlin" / "SKILL.md").read_text()
+    key_documents = merlin_reference("key-documents")
+    refresh = merlin_reference("refresh")
+    capture = merlin_reference("capture")
 
-    assert "## Set up key documents" in skill
-    assert "If `key_documents` is empty and `key_documents_prompted_at` is null, offer setup once in one sentence" in skill
-    assert "call `mark_key_documents_prompted` whether or not the user accepts" in skill
-    assert "Read each candidate with the native connector to confirm its title and that the user has access" in skill
-    assert "at most 10 key documents" in skill
-    assert "call `set_key_document` per entry with the current revision" in skill
-    assert "Never store or echo document bodies" in skill
-    assert "consider `key_documents` titles and purposes when ranking and writing why-now; do not read document bodies during Refresh" in skill
+    assert "## Set up key documents" in key_documents
+    assert "If `key_documents` is empty and `key_documents_prompted_at` is null, offer setup once in one sentence" in key_documents
+    assert "call `mark_key_documents_prompted` whether or not the user accepts" in key_documents
+    assert "Read each candidate with the native connector to confirm its title and that the user has access" in key_documents
+    assert "at most 10 key documents" in key_documents
+    assert "call `set_key_document` per entry with the current revision" in key_documents
+    assert "Never store or echo document bodies" in key_documents
+    assert "consider `key_documents` titles and purposes when ranking and writing why-now; do not read document bodies during Refresh" in refresh
     assert "read the body of a key document whose purpose matches the item before fetching broader Drive, vault, or Zoom context" in skill
-    assert "use a matching key document for project context before widening the search" in skill
-    assert "treat matching key documents as authoritative source candidates" in skill.lower()
+    assert "use a matching key document for project context before widening the search" in capture
+    assert "treat matching key documents as authoritative source candidates" in merlin_reference("execution-handoff").lower()
+    assert "treat matching key documents as authoritative source candidates" in merlin_reference("workspace-reconcile").lower()
 
 
 def test_skill_checks_due_backups_without_creating_a_second_scheduler() -> None:
-    skill = (Path(__file__).parents[1] / "skills" / "merlin" / "SKILL.md").read_text()
+    skill = merlin_reference("refresh")
 
     assert "## Configure and maintain backups" in skill
     assert "private per-instance settings in `user_config.backup`" in skill
@@ -3168,15 +3179,18 @@ async def test_unreadable_key_documents_surface_as_attention_items(tmp_path) -> 
 
 def test_skill_verifies_and_cites_key_documents() -> None:
     skill = (Path(__file__).parents[1] / "skills" / "merlin" / "SKILL.md").read_text()
+    refresh = merlin_reference("refresh")
+    key_documents = merlin_reference("key-documents")
+    reconcile = merlin_reference("workspace-reconcile")
 
-    assert "call `verify_key_documents` once with every result" in skill
-    assert "Use the returned revision as `base_revision` for `commit_refresh`" in skill
-    assert "A key document read failure never changes the configured required-source contract." in skill
-    assert '{"source": "key_document", "id": "<document_id>", "label": "<title>"}' in skill
+    assert "call `verify_key_documents` once with every result" in refresh
+    assert "Use the returned revision as `base_revision` for `commit_refresh`" in refresh
+    assert "A key document read failure never changes the configured required-source contract." in refresh
+    assert '{"source": "key_document", "id": "<document_id>", "label": "<title>"}' in refresh
     assert "consulting nothing records nothing" in skill
-    assert "For a `key_document_unreadable` attention item" in skill
-    assert "Do not guess a new locator." in skill
-    assert '`source: "key_document"` and its title and locator in `query_boundary`' in skill
+    assert "For a `key_document_unreadable` attention item" in key_documents
+    assert "Do not guess a new locator." in key_documents
+    assert '`source: "key_document"` and its title and locator in `query_boundary`' in reconcile
 
 
 def _age_operating_records(state_dir, days: int) -> None:
@@ -3396,26 +3410,29 @@ async def test_approved_and_unknown_records_stay_primary_regardless_of_age(tmp_p
 
 def test_skill_tidies_the_backlog_and_names_the_observed_target() -> None:
     skill = (Path(__file__).parents[1] / "skills" / "merlin" / "SKILL.md").read_text()
+    backlog = merlin_reference("attention-backlog")
+    reconcile = merlin_reference("workspace-reconcile")
 
     assert "`attention_backlog_count` counts prepared records older than a day and older than the current brief; they are not Now or Needs you." in skill
-    assert "## Tidy the attention backlog" in skill
-    assert 'Call `read_merlin` with `scope: "backlog"`' in skill
-    assert "list `backlog_items` newest first" in skill
-    assert "It is local only; it never writes to Linear or GitHub." in skill
-    assert "Never abandon a record the user has not named." in skill
-    assert "may be abandoned only while every operation is still `pending`" in skill
-    assert 'call `settle_operating_record` with `resolution: "abandoned"` and the read-backs in `observations`' in skill
-    assert 'call `settle_operating_record` with `resolution: "superseded"` and every unresolved read-back in `observations`' in skill
-    assert "This local settlement preserves prior applied receipts and never mutates the provider." in skill
-    assert "An `unknown` prepared change follows the same fail-closed rule." in skill
-    assert "Age alone never resolves a record." in skill
-    assert "In `read_back.observed_target_id`, supply the canonical id of the provider object you read back" in skill
-    assert "never the acting user or `null`" in skill
-    assert "provider_identity" not in skill
+    assert "## Tidy the attention backlog" in backlog
+    assert 'Call `read_merlin` with `scope: "backlog"`' in backlog
+    assert "list `backlog_items` newest first" in backlog
+    assert "It is local only; it never writes to Linear or GitHub." in backlog
+    assert "Never abandon a record the user has not named." in backlog
+    assert "may be abandoned only while every operation is still `pending`" in backlog
+    assert 'call `settle_operating_record` with `resolution: "abandoned"` and the read-backs in `observations`' in backlog
+    assert 'call `settle_operating_record` with `resolution: "superseded"` and every unresolved read-back in `observations`' in backlog
+    assert "This local settlement preserves prior applied receipts and never mutates the provider." in backlog
+    assert "An `unknown` prepared change follows the same fail-closed rule." in backlog
+    assert "Age alone never resolves a record." in backlog
+    assert "In `read_back.observed_target_id`, supply the canonical id of the provider object you read back" in reconcile
+    assert "never the acting user or `null`" in reconcile
+    for text in (skill, backlog, reconcile):
+        assert "provider_identity" not in text
 
 
 def test_skill_uses_distinct_refresh_and_apply_reads_for_reconciliation() -> None:
-    skill = (Path(__file__).parents[1] / "skills" / "merlin" / "SKILL.md").read_text()
+    skill = merlin_reference("workspace-reconcile")
     section = skill.split("## Reconcile existing workspace truth", 1)[1]
 
     ordered_policies = (
@@ -3440,7 +3457,7 @@ def test_skill_uses_distinct_refresh_and_apply_reads_for_reconciliation() -> Non
 
 
 def test_skill_reuses_only_a_fully_informed_approval_for_closure_reconciliation() -> None:
-    skill = (Path(__file__).parents[1] / "skills" / "merlin" / "SKILL.md").read_text()
+    skill = merlin_reference("workspace-reconcile")
     section = skill.split("## Reconcile existing workspace truth", 1)[1]
 
     assert "already contains informed approval for the exact shared change" in section
@@ -3451,7 +3468,7 @@ def test_skill_reuses_only_a_fully_informed_approval_for_closure_reconciliation(
 
 
 def test_canonical_scheduled_cycle_reconciles_only_one_stale_native_write() -> None:
-    skill = (Path(__file__).parents[1] / "skills" / "merlin" / "SKILL.md").read_text()
+    skill = merlin_reference("refresh")
     section = skill.split(
         "## Reconcile one stale in-flight native write", 1
     )[1].split("\n## ", 1)[0]

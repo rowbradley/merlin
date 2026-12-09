@@ -13,6 +13,10 @@ import sys
 import pytest
 
 
+def merlin_reference(name: str) -> str:
+    return (Path(__file__).parents[1] / "skills" / "merlin" / "references" / f"{name}.md").read_text()
+
+
 def test_merlin_manifest_describes_the_coordinating_surface() -> None:
     manifest = json.loads((Path(__file__).parents[1] / ".codex-plugin" / "plugin.json").read_text())
 
@@ -518,7 +522,7 @@ def test_merlin_exposes_context_to_linear_as_a_first_class_flow() -> None:
         for prompt in manifest["interface"]["defaultPrompt"]
     )
     assert "task or thread" in skill.split("---", 2)[1].lower()
-    assert "## Capture work from context" in skill
+    assert "## Capture work from context" in merlin_reference("capture")
 
 
 def test_merlin_bundles_one_shared_linear_label_and_soft_checkout_protocol() -> None:
@@ -692,25 +696,27 @@ def test_merlin_routes_cross_system_passes_and_reuses_lane_projection_safely() -
     skill = " ".join(
         (root / "skills" / "merlin" / "SKILL.md").read_text().split()
     )
+    reconcile = " ".join(merlin_reference("workspace-reconcile").split())
 
-    required_contracts = (
+    router_contracts = (
         "a Merlin pass plus recent GitHub, Linear, commit, branch, worktree, or T3 activity",
         "route the whole request to the sibling `daily-work-reconciliation` skill",
+        "Do not read Cope's savepoint history or decision ledger unless the user explicitly requests that continuity context.",
+    )
+    reconcile_contracts = (
         "Read one compatible local-lane projection per relevant repository when local execution could change the reconciliation.",
         "Record it as `local_lane_projection` coverage",
         "Reread the projection with the other approval-bound evidence before apply when it affected the proposed manifest.",
         "A lane projection alone never authorizes a `Checked out` label change or any other provider write.",
-        "Do not read Cope's savepoint history or decision ledger unless the user explicitly requests that continuity context.",
     )
-    for contract in required_contracts:
+    for contract in router_contracts:
         assert contract in skill
+    for contract in reconcile_contracts:
+        assert contract in reconcile
 
 
 def test_context_capture_defaults_to_an_explicit_post_capture_gate() -> None:
-    skill = (Path(__file__).parents[1] / "skills" / "merlin" / "SKILL.md").read_text()
-    capture = skill.split("## Capture work from context", 1)[1].split(
-        "## Prepare a portable execution handoff", 1
-    )[0]
+    capture = merlin_reference("capture").split("## Capture work from context", 1)[1]
 
     assert "Unless the user explicitly asks for tracking-only capture" in capture
     assert "assume a future assignee will arrive without the source conversation" in capture
@@ -723,10 +729,9 @@ def test_context_capture_defaults_to_an_explicit_post_capture_gate() -> None:
 
 
 def test_workspace_import_defaults_created_issues_to_cold_start() -> None:
-    skill = (Path(__file__).parents[1] / "skills" / "merlin" / "SKILL.md").read_text()
-    workspace_import = skill.split("## Plan a Linear workspace import", 1)[1].split(
-        "## Reconcile existing workspace truth", 1
-    )[0]
+    workspace_import = merlin_reference("workspace-import").split(
+        "## Plan a Linear workspace import", 1
+    )[1]
 
     assert "default every proposed issue to a cold-start-ready description" in workspace_import
     assert "explicitly marks that issue tracking-only" in workspace_import
@@ -797,9 +802,7 @@ def test_merlin_weekly_update_contract_is_compact_and_scannable() -> None:
     style = (
         root / "skills" / "merlin" / "references" / "weekly-update-style.md"
     ).read_text()
-    weekly_route = skill.split("## Draft a weekly update", 1)[1].split(
-        "## Capture work from context", 1
-    )[0]
+    weekly_route = skill.split("## Draft a weekly update", 1)[1]
 
     assert "`references/weekly-update-style.md`" in weekly_route
     assert "Drafting is read-only" in weekly_route
