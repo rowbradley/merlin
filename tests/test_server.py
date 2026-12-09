@@ -1135,7 +1135,7 @@ async def test_default_brief_projection_is_versioned_bounded_and_does_not_repeat
         "all_clear",
     }
     assert projection["projection_version"] == 2
-    assert set(projection["brief"]) == {"generated_at", "coverage"}
+    assert set(projection["brief"]) == {"generated_at", "age_minutes", "freshness", "coverage"}
     assert len(projection["attention_items"]) == 6
     assert projection["attention_count"] == 6
     assert projection["attention_offset"] == 0

@@ -28,6 +28,7 @@ MAX_DECISION = 500
 MAX_NEXT_ACTION = 300
 MAX_SOURCE_REFS = 10
 STALE_AFTER_SECONDS = 24 * 60 * 60
+FRESH_BRIEF_SECONDS = 2 * 60 * 60
 MAX_MATERIAL_FACTS = 4_000
 MAX_SERIALIZED_REFS = 8_000
 MAX_SERIALIZED_ERRORS = 2_000
@@ -503,6 +504,7 @@ def project_state(revision: int, state: dict, now: datetime, scope: str, item_id
     latest_attempt = deepcopy(state["latest_attempt"])
     visible_items = []
     if brief:
+        brief.update(brief_freshness(brief["generated_at"], now))
         for item in brief["items"]:
             memory = state["subjects"].get(item["subject_key"], {})
             later_until = memory.get("later_until")
@@ -546,6 +548,18 @@ def project_state(revision: int, state: dict, now: datetime, scope: str, item_id
                 projection["prepared_context"] = deepcopy(prepared)
                 projection["preparation_time_expired"] = now >= _parse_time(prepared["assessed_at"]) + timedelta(hours=4)
     return projection
+
+
+def brief_freshness(generated_at: str, now: datetime) -> dict:
+    """Age the brief from when it was generated; a newer failed attempt does not refresh it."""
+    age = _utc(now) - _parse_time(generated_at)
+    if age <= timedelta(seconds=FRESH_BRIEF_SECONDS):
+        freshness = "fresh"
+    elif age <= timedelta(seconds=STALE_AFTER_SECONDS):
+        freshness = "aging"
+    else:
+        freshness = "stale"
+    return {"age_minutes": max(0, int(age.total_seconds() // 60)), "freshness": freshness}
 
 
 def project_backup_status(

@@ -166,6 +166,42 @@ def test_failed_refresh_preserves_the_brief_and_success_requires_complete_covera
     assert error.value.code == "incomplete_coverage"
 
 
+@pytest.mark.parametrize(
+    ("age", "age_minutes", "freshness"),
+    [
+        (timedelta(hours=1), 60, "fresh"),
+        (timedelta(hours=5), 300, "aging"),
+        (timedelta(days=9), 12960, "stale"),
+    ],
+)
+def test_brief_reports_its_age_and_freshness(tmp_path, age, age_minutes, freshness) -> None:
+    merlin = store(tmp_path)
+    refresh(merlin, [candidate()])
+
+    brief = merlin.read(now=NOW + age)["brief"]
+
+    assert brief["age_minutes"] == age_minutes
+    assert brief["freshness"] == freshness
+
+
+def test_a_newer_failed_refresh_does_not_make_an_old_brief_fresh(tmp_path) -> None:
+    merlin = store(tmp_path)
+    refresh(merlin, [candidate()])
+    later = NOW + timedelta(days=9)
+    merlin.commit_refresh(
+        1,
+        "failure",
+        later,
+        {"calendar": {"status": "success"}},
+        errors=[{"source": "slack", "message": "Unavailable"}],
+    )
+
+    brief = merlin.read(now=later)["brief"]
+
+    assert brief["freshness"] == "stale"
+    assert brief["age_minutes"] == 12960
+
+
 def test_linear_primary_requires_linear_coverage_and_invalidates_an_older_clear_brief(tmp_path) -> None:
     merlin = store(tmp_path)
     first = merlin.commit_refresh(0, "success", NOW, complete_coverage(), items=[])
