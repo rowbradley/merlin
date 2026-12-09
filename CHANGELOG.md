@@ -26,6 +26,13 @@ dated version section and use them as the source for the GitHub release note.
   like, gets a direct answer. Merlin no longer opens the brief, starts a
   Refresh, or runs the update check for it. Greetings and "what can Merlin
   do" still open with the Merlin Fast answer.
+- The Merlin skill loads about 2,700 words per invocation instead of about
+  10,200. Each flow other than Merlin Fast, the full brief, item actions,
+  Think it through and the weekly update now lives in its own file under
+  `skills/merlin/references/` and is read only when that flow runs. Rules that
+  were restated in several flows now live once in the skill's invariants or in
+  `linear-work-protocol`, cutting the eight files from about 10,500 words to
+  about 7,000. Behavior is unchanged.
 
 ## 0.22.0 - 2026-12-01
 

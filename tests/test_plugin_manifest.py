@@ -717,12 +717,16 @@ def test_merlin_routes_cross_system_passes_and_reuses_lane_projection_safely() -
 
 def test_context_capture_defaults_to_an_explicit_post_capture_gate() -> None:
     capture = merlin_reference("capture").split("## Capture work from context", 1)[1]
+    protocol = (
+        Path(__file__).parents[1] / "skills" / "linear-work-protocol" / "SKILL.md"
+    ).read_text()
 
     assert "Unless the user explicitly asks for tracking-only capture" in capture
     assert "assume a future assignee will arrive without the source conversation" in capture
     assert "never infer that exception from request brevity or missing delegation language" in capture
     assert "open decisions or questions that affect execution" in capture
-    assert "accessible authority and remote baseline" in capture
+    assert "accessible authority and remote baseline" in protocol
+    assert "sibling `linear-work-protocol` skill" in capture
     assert "invoke the sibling `linear-agent-pickup` skill" in capture
     assert "captured but not pickup-ready" in capture
     assert "never infer readiness from a rich-looking description" in capture
