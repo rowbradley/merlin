@@ -11,6 +11,21 @@ dated version section and use them as the source for the GitHub release note.
 
 ## Unreleased
 
+### Changed
+
+- `read_merlin` now reports the brief's age as `brief.age_minutes` and
+  `brief.freshness` (`fresh` up to two hours, `aging` up to a day, then
+  `stale`). Age counts from when the brief was generated, so a newer failed
+  Refresh does not make an old brief look current. Merlin Fast uses
+  `freshness` to decide whether to start a background Refresh, and a stale
+  brief now opens with its date and age.
+- Refresh gives every day or time in an item's why-now and next action a
+  weekday and date, so a brief read days later no longer says "today" about
+  a past day.
+- A question about Merlin itself, such as how it works or what using it is
+  like, gets a direct answer. Merlin no longer opens the brief, starts a
+  Refresh, or runs the update check for it.
+
 ## 0.22.0 - 2026-12-01
 
 ### Added

@@ -705,6 +705,17 @@ def _with_attention_items(brief_projection: dict[str, Any], operating_projection
     }
 
 
+def _brief_header(brief: dict[str, Any] | None, *, detailed: bool = False) -> dict[str, Any] | None:
+    if brief is None:
+        return None
+    return {
+        "generated_at": brief["generated_at"],
+        "age_minutes": brief["age_minutes"],
+        "freshness": brief["freshness"],
+        "coverage": _bounded_coverage(brief["coverage"], detailed=detailed),
+    }
+
+
 def _bounded_brief_projection(projection: dict[str, Any], *, offset: int = 0) -> dict[str, Any]:
     attention_items = projection["attention_items"]
     page = attention_items[offset : offset + ATTENTION_PAGE_SIZE]
@@ -713,14 +724,7 @@ def _bounded_brief_projection(projection: dict[str, Any], *, offset: int = 0) ->
     return {
         "projection_version": PROJECTION_VERSION,
         "revision": projection["revision"],
-        "brief": (
-            {
-                "generated_at": brief["generated_at"],
-                "coverage": _bounded_coverage(brief["coverage"]),
-            }
-            if brief is not None
-            else None
-        ),
+        "brief": _brief_header(brief),
         "latest_attempt": _bounded_latest_attempt(projection.get("latest_attempt")),
         "user_config": projection["user_config"],
         "backup_status": projection["backup_status"],
@@ -764,10 +768,7 @@ def _bounded_refresh_projection(
     bounded = _bounded_brief_projection(projection, offset=offset)
     brief = projection.get("brief")
     if brief is not None:
-        bounded["brief"] = {
-            "generated_at": brief["generated_at"],
-            "coverage": _bounded_coverage(brief["coverage"], detailed=True),
-        }
+        bounded["brief"] = _brief_header(brief, detailed=True)
     bounded["latest_attempt"] = _bounded_latest_attempt(
         projection.get("latest_attempt"), detailed=True
     )
@@ -1231,14 +1232,7 @@ def _full_brief_projection(
             "projection_version": PROJECTION_VERSION,
             "revision": projection["revision"],
             "operating_revision": operating_revision,
-            "brief": (
-                {
-                    "generated_at": brief["generated_at"],
-                    "coverage": _bounded_coverage(brief["coverage"]),
-                }
-                if brief is not None
-                else None
-            ),
+            "brief": _brief_header(brief),
             "latest_attempt": _bounded_latest_attempt(projection.get("latest_attempt")),
             "user_config": projection["user_config"],
             "backup_status": projection["backup_status"],
