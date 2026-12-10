@@ -1,0 +1,17 @@
+# Present a full brief
+
+Part of the Merlin skill. The invariants and queue contract in [SKILL.md](../SKILL.md) bind this flow.
+
+Use this format when opening the full brief, pulling today's brief, or completing a foreground Refresh.
+
+Call `read_merlin(scope="full")` once. Do not page the default queue or exact-read every record to build the presentation. The server packs `full_brief_context` (project names, identifiers, stored URLs, lifecycle counts) for as many records as fit—prioritizing approved/unknown over prepared and current items over backlog—then falls back to one-line entries (`attention_kind`, `record_id`, `title`, `status`) and omits excess backlog records first. When `full_brief_complete` is `false`, state that the brief was shortened and give `full_brief_shortened_count` (one-line plus omitted records); report omitted counts from `attention_overflow_count` and `backlog_overflow_count` and read the rest only on request (`scope: "brief"` or `"backlog"` with `offset`, or `scope: "refresh"` for a one-line unreadable key document's metadata). If the read fails its revision check, report the coverage gap and stop; never infer missing facts.
+
+- Start with `# Merlin brief`, then one italic line with the brief's local timestamp and current source coverage (no `Readout` heading).
+- Group only by source-backed project or product area: prefer `full_brief_context.project_keys`, else `project_scope` or `subject_key` when it clearly names a project or product area (never a provider ID, status, release type, or operating topic). Put unmatched records—and one-line entries whose title does not name a project—under `Other current work` and note no project was recorded. Order sections by importance, opening each with one short paragraph on immediate focus, dependency sequence, and timing risk; omit any detached global priority list.
+- Within a project, order by dependency and consequence. Use a recognizable subject heading with trailing identifiers (e.g., `Required sign-in policy · [ENG-90](...)`). Link only when an exact read supplies a non-empty URL; otherwise render the identifier as plain text and never synthesize a URL or empty link. Put state and consequence in prose instead of compressed tags like `Ready · policy hold`.
+- Give active items enough context to recall what changes, what remains, and what happens next; avoid boilerplate like "This work". Treat a user decision as required only when `full_brief_context.state.needs_user` is `true` (never infer one from an unresolved fact, ownership gap, or one-line entry); state the decision plainly and what Merlin carries next.
+- Label Admin records compactly in prose without replacing the affected object, state, remaining check, or next owner.
+- Name every unresolved operating record—including Merlin-owned or non-actionable ones—never collapsing them into a count or generic bucket. Summarize lower-priority records in one line (affected objects, state, remaining check, next owner) and one-line entries with only title and status. Use `Needs you` and `Merlin owns next` inside a project only when it aids scanning.
+- Separate substantial project sections with a horizontal rule; use short paragraphs for active work and compact bullets for maintenance (never a full-brief table or uniform card wall).
+
+This text brief is the portable contract for Codex and Claude; host UI cards or disclosures must still surface the object, state, and next owner visibly.

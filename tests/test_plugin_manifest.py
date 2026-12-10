@@ -806,15 +806,13 @@ def test_merlin_weekly_update_contract_is_compact_and_scannable() -> None:
     style = (
         root / "skills" / "merlin" / "references" / "weekly-update-style.md"
     ).read_text()
-    weekly_route = skill.split("## Draft a weekly update", 1)[1]
-
-    assert "`references/weekly-update-style.md`" in weekly_route
-    assert "Drafting is read-only" in weekly_route
-    assert "Do not require a full Refresh" in weekly_route
-    assert "a Cope capability is available" in weekly_route
-    assert "Lead with the largest user-facing product change" in weekly_route
-    assert "user's latest edited example as the voice authority" in weekly_route
-    assert "one paste-ready draft" in weekly_route
+    assert "[weekly-update-style.md](references/weekly-update-style.md)" in skill
+    assert "Drafting is read-only" in style
+    assert "Do not require a full Refresh" in style
+    assert "a Cope capability is available" in style
+    assert "Lead with the largest user-facing\n   product change" in style
+    assert "user's latest edited example is the voice\nauthority" in style
+    assert "one\n   paste-ready draft" in style
 
     for numeric_example in (
         "`2 major updates`",
