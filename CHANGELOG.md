@@ -11,6 +11,8 @@ dated version section and use them as the source for the GitHub release note.
 
 ## Unreleased
 
+## 0.23.0 - 2026-12-10
+
 ### Changed
 
 - `read_merlin` now reports the brief's age as `brief.age_minutes` and
@@ -32,7 +34,7 @@ dated version section and use them as the source for the GitHub release note.
   `skills/merlin/references/` and is read only when that flow runs. Rules that
   were restated in several flows now live once in the skill's invariants or in
   `linear-work-protocol`, cutting the eight files from about 10,500 words to
-  about 7,000. Behavior is unchanged.
+  about 7,000. Behavior is otherwise unchanged.
 
 ## 0.22.0 - 2026-12-01
 

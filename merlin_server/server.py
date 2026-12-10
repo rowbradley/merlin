@@ -1863,7 +1863,7 @@ def _dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
         return {
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": {"tools": {"listChanged": False}},
-            "serverInfo": {"name": "merlin", "version": "0.22.0"},
+            "serverInfo": {"name": "merlin", "version": "0.23.0"},
             "instructions": INSTRUCTIONS,
         }
     if method == "ping":
