@@ -2769,12 +2769,12 @@ def test_all_clear_requires_the_read_merlin_projection() -> None:
 
 
 def test_skill_uses_one_server_owned_read_for_a_full_brief() -> None:
-    skill = (Path(__file__).parents[1] / "skills" / "merlin" / "SKILL.md").read_text()
+    full_brief = merlin_reference("full-brief")
 
-    assert 'Call `read_merlin(scope="full")` once.' in skill
-    assert "Do not page the default queue or exact-read every record" in skill
-    assert "three-round retrieval sequence" not in skill
-    assert "request every remaining attention page" not in skill
+    assert 'Call `read_merlin(scope="full")` once.' in full_brief
+    assert "Do not page the default queue or exact-read every record" in full_brief
+    assert "three-round retrieval sequence" not in full_brief
+    assert "request every remaining attention page" not in full_brief
 
 
 def test_skill_recovers_refresh_conflicts_and_uses_the_attention_projection() -> None:

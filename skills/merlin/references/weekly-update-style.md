@@ -1,9 +1,30 @@
 # Weekly update style
 
-Use this as a neutral default. The user's latest edited example and any Merlin
-key document whose purpose names it as their update style override this default.
-Read a configured style document through its native connector before drafting.
-Report an unreadable style document as a gap instead of guessing its guidance.
+Part of the Merlin skill. The invariants and queue contract in [SKILL.md](../SKILL.md) bind this flow.
+
+Drafting is read-only; never publish or mutate shared state without a separate
+approved request.
+
+This style is a neutral default. The user's latest edited example is the voice
+authority; it and any Merlin key document whose purpose names it as their update
+style override this default. Read a configured style document through its native
+connector before drafting. Report an unreadable style document as a gap instead
+of guessing its guidance. Use the prior update for structure only; never carry
+forward stale facts or status.
+
+## Procedure
+
+1. Call `read_merlin` for orientation. Do not require a full Refresh; when the
+   brief is stale, missing, or thin, fetch only the exact Linear, meeting,
+   document, or repo evidence needed for material claims. Run Refresh only if
+   requested or required facts cannot otherwise be supported.
+2. If the user explicitly invokes Cope and a Cope capability is available, use
+   its read-only continuity view as supporting evidence (never as release
+   truth); mention its absence only if it limits a claim.
+3. Pick the 2–4 highest-impact changes. Lead with the largest user-facing
+   product change.
+4. Draft with the rules below, run the compression pass, and return one
+   paste-ready draft.
 
 ## Output shape
 

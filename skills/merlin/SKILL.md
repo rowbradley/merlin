@@ -5,27 +5,11 @@ description: $merlin means "use Merlin's context for this" — answer "what's ne
 
 # Merlin
 
-Open Merlin by calling `read_merlin`. Treat its brief as cached local state. The version-2 default projection returns each summary once in `attention_items`, at most six per page. Always derive user-facing Now and Needs you from that field. Derive facts and eligible actions from it too. Treat `brief_item` as productive work. Treat `prepared_change`, `workspace_import_preview`, `native_reconciliation`, and `key_document_unreadable` as Admin. This presentation label never changes lifecycle state, write safety, or allowed actions. In compact or Merlin Fast answers, brief items precede Admin and the first still-actionable brief item is Now; Admin stays visible for review, verification, or cleanup without displacing current brief work. An unknown Admin record blocks only its dependent operation chain, not unrelated brief work. With no brief items, Admin may lead, labeled as cleanup or verification rather than work priority. In a full brief, regroup by project under Present a full brief; queue-kind order never overrides project priority. When `attention_overflow_count` is above zero, say more current items remain. `attention_backlog_count` counts prepared records older than a day and older than the current brief; they are not Now or Needs you. Use the exact phrase `All clear` only when `read_merlin` returns `all_clear: true`. Otherwise describe cached, stale, or failed state without that phrase. Report missing, stale, or post-failure state using `brief.freshness` and `brief.age_minutes` (never compute age from timestamps); keep the last good brief visible and qualified after a failed refresh. Overlay this session's applied receipts before suggesting action: if a reconciliation or capture already applied an item's change, keep it in place labeled verified applied instead of repeating its next action, and recommend the first still-actionable brief item (presentation overlay only; Refresh owns durable reranking).
+Open Merlin by calling `read_merlin`. Treat its brief as cached local state. The version-2 default projection returns each summary once in `attention_items`, at most six per page. Always derive user-facing Now and Needs you from that field. Derive facts and eligible actions from it too. Treat `brief_item` as productive work. Treat `prepared_change`, `workspace_import_preview`, `native_reconciliation`, and `key_document_unreadable` as Admin. This presentation label never changes lifecycle state, write safety, or allowed actions. In compact or Merlin Fast answers, brief items precede Admin and the first still-actionable brief item is Now; Admin stays visible for review, verification, or cleanup without displacing current brief work. An unknown Admin record blocks only its dependent operation chain, not unrelated brief work. With no brief items, Admin may lead, labeled as cleanup or verification rather than work priority. In a full brief, regroup by project per [full-brief.md](references/full-brief.md); queue-kind order never overrides project priority. When `attention_overflow_count` is above zero, say more current items remain. `attention_backlog_count` counts prepared records older than a day and older than the current brief; they are not Now or Needs you. Use the exact phrase `All clear` only when `read_merlin` returns `all_clear: true`. Otherwise describe cached, stale, or failed state without that phrase. Report missing, stale, or post-failure state using `brief.freshness` and `brief.age_minutes` (never compute age from timestamps); keep the last good brief visible and qualified after a failed refresh. Overlay this session's applied receipts before suggesting action: if a reconciliation or capture already applied an item's change, keep it in place labeled verified applied instead of repeating its next action, and recommend the first still-actionable brief item (presentation overlay only; Refresh owns durable reranking).
 
 On a foreground read, if `user_config.primary_work_system` is `null`, follow Set up the primary work system in [refresh.md](references/refresh.md); if `key_documents_setup_offer_due` is `true`, follow step 1 of [key-documents.md](references/key-documents.md).
 
 Brief rank is attention order, not a roadmap or automatic strategic priority. Do not let a recent notification or dated coordination task displace a stated primary execution lane; keep bounded coordination alongside it and say when evidence omits the broader roadmap.
-
-## Present a full brief
-
-Use this format when opening the full brief, pulling today's brief, or completing a foreground Refresh.
-
-Call `read_merlin(scope="full")` once. Do not page the default queue or exact-read every record to build the presentation. The server packs `full_brief_context` (project names, identifiers, stored URLs, lifecycle counts) for as many records as fit—prioritizing approved/unknown over prepared and current items over backlog—then falls back to one-line entries (`attention_kind`, `record_id`, `title`, `status`) and omits excess backlog records first. When `full_brief_complete` is `false`, state that the brief was shortened and give `full_brief_shortened_count` (one-line plus omitted records); report omitted counts from `attention_overflow_count` and `backlog_overflow_count` and read the rest only on request (`scope: "brief"` or `"backlog"` with `offset`, or `scope: "refresh"` for a one-line unreadable key document's metadata). If the read fails its revision check, report the coverage gap and stop; never infer missing facts.
-
-- Start with `# Merlin brief`, then one italic line with the brief's local timestamp and current source coverage (no `Readout` heading).
-- Group only by source-backed project or product area: prefer `full_brief_context.project_keys`, else `project_scope` or `subject_key` when it clearly names a project or product area (never a provider ID, status, release type, or operating topic). Put unmatched records—and one-line entries whose title does not name a project—under `Other current work` and note no project was recorded. Order sections by importance, opening each with one short paragraph on immediate focus, dependency sequence, and timing risk; omit any detached global priority list.
-- Within a project, order by dependency and consequence. Use a recognizable subject heading with trailing identifiers (e.g., `Required sign-in policy · [ENG-90](...)`). Link only when an exact read supplies a non-empty URL; otherwise render the identifier as plain text and never synthesize a URL or empty link. Put state and consequence in prose instead of compressed tags like `Ready · policy hold`.
-- Give active items enough context to recall what changes, what remains, and what happens next; avoid boilerplate like "This work". Treat a user decision as required only when `full_brief_context.state.needs_user` is `true` (never infer one from an unresolved fact, ownership gap, or one-line entry); state the decision plainly and what Merlin carries next.
-- Label Admin records compactly in prose without replacing the affected object, state, remaining check, or next owner.
-- Name every unresolved operating record—including Merlin-owned or non-actionable ones—never collapsing them into a count or generic bucket. Summarize lower-priority records in one line (affected objects, state, remaining check, next owner) and one-line entries with only title and status. Use `Needs you` and `Merlin owns next` inside a project only when it aids scanning.
-- Separate substantial project sections with a horizontal rule; use short paragraphs for active work and compact bullets for maintenance (never a full-brief table or uniform card wall).
-
-This text brief is the portable contract for Codex and Claude; host UI cards or disclosures must still surface the object, state, and next owner visibly.
 
 ## Dispatch
 
@@ -37,7 +21,7 @@ An explicit request to show or redraft wording takes precedence over unrelated w
 
 - What's next, get me started, Merlin fast → Merlin Fast below.
 - A Merlin loop; refresh and help me plan what's next → Refresh Merlin in [refresh.md](references/refresh.md), then present the ranked queue with one recommended lane ("loop" always runs a real Refresh, not cached Fast).
-- Open my brief; show Now and Needs you → Present a full brief above.
+- Open my brief; show Now and Needs you → [full-brief.md](references/full-brief.md).
 - Think this through with my context → Think it through below.
 - Refresh Merlin → [refresh.md](references/refresh.md).
 - Done, Later, or Dismiss an item → Act on an item below.
@@ -49,7 +33,7 @@ An explicit request to show or redraft wording takes precedence over unrelated w
 - Capture this into Linear → [capture.md](references/capture.md).
 - Audit, repair, or prepare an existing Linear issue for agent pickup → sibling `linear-agent-pickup` skill (also owns the post-capture cold-start audit unless tracking-only was requested).
 - Hand this item to a collaborator → [execution-handoff.md](references/execution-handoff.md).
-- Draft a weekly or project update → Draft a weekly update below.
+- Draft a weekly or project update → [weekly-update-style.md](references/weekly-update-style.md).
 - Set up or fix key documents → [key-documents.md](references/key-documents.md).
 - Set/change primary work system or refresh sources; set/check private backups → [refresh.md](references/refresh.md).
 - Plan a workspace in Linear → [workspace-import.md](references/workspace-import.md).
@@ -101,15 +85,3 @@ For an external action on a brief item, confirm intent, re-read the exact target
 ## Think it through
 
 Call `read_merlin(scope="item", item_id="<item_id>")` first for full material facts and source references. Next call `read_merlin(scope="refresh")` and read the body of a key document whose purpose matches the item before fetching broader Drive, vault, or Zoom context only as needed. Discuss options, recommend a next action, and save durable facts, decision, next action, and source references with `save_working_record`. Include `{"source": "key_document", "id": "<document_id>", "label": "<title>"}` for any key document read; consulting nothing records nothing.
-
-## Draft a weekly update
-
-Read `references/weekly-update-style.md` in full before drafting a weekly or project update. Drafting is read-only; never publish or mutate shared state without a separate approved request.
-
-1. Call `read_merlin` for orientation. Do not require a full Refresh; when the brief is stale, missing, or thin, fetch only the exact Linear, meeting, document, or repo evidence needed for material claims. Run Refresh only if requested or required facts cannot otherwise be supported.
-2. If the user explicitly invokes Cope and a Cope capability is available, use its read-only continuity view as supporting evidence (never as release truth); mention its absence only if it limits a claim.
-3. Pick the 2–4 highest-impact changes. Lead with the largest user-facing product change; supporting tools and process follow unless they are the main outcome.
-4. Distinguish completed, production-readying, deployed, verified, and blocked work precisely, and state directly when new evidence changes a prior release assessment.
-5. Treat the user's latest edited example as the voice authority (plus any key document naming their update style, read via native connector), overriding the bundled default. Use the prior update for structure only—never carry forward stale facts or status.
-6. Return one paste-ready draft with no source lists, citations, retrieval notes, or meta-commentary unless asked.
-
